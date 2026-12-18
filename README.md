@@ -8,7 +8,8 @@ An AI assistant for LaneSure General Insurance, a motor insurer. It answers ques
 |---|---|
 | Live assistant | https://fde-academy-hackathon-ragnarok-beta.vercel.app/ (API: `POST /ask`, health: `GET /health`) |
 | Score | **110 of 110** checked points on the 53 scenario questions (`tools/runner.py` + `tools/score.py`) |
-| Video walkthrough | `[add link, see hackathon/VIDEO.md]` |
+| Video walkthrough | `[[add link, see hackathon/VIDEO.md]](https://drive.google.com/drive/folders/1BScgxqLwU3L3AbRyG0kKC60NsGGVTgcT?hl=en&q=sharedwith:public%20parent:1BScgxqLwU3L3AbRyG0kKC60NsGGVTgcT)` |
+| Video walkthrough | `` |
 | Team | See [TEAM.md](TEAM.md) |
 
 ## Live solution

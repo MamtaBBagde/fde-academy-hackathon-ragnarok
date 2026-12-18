@@ -1,61 +1,164 @@
 # LaneSure Claims AI Assistant
 
-App link: https://fde-academy-hackathon-ragnarok-beta.vercel.app/
+**Live app: https://fde-academy-hackathon-ragnarok-beta.vercel.app/**
 
-An AI claims desk assistant for LaneSure General Insurance that ingests ~100 messy documents (PDFs, scans, images, audio, Word with tracked changes, Excel with formulas, and non-UTF-8 CSVs), queries a read-only SQLite claims database, computes payouts deterministically in Python, enforces role-based access control, and cites exact deciding clauses.
+An AI assistant for LaneSure General Insurance, a motor insurer. It answers questions about LaneSure's policies and claims from documents and data, names the clause behind each answer, and declines what it must.
 
 | | |
 |---|---|
-| Live assistant | Deploy to Cloud Run using the commands below, then paste `https://YOUR-URL/ask` and `https://YOUR-URL/docs` |
-| Video walkthrough | `[link, 8 to 10 minutes, see hackathon/VIDEO.md]` |
-| Team | `[Your name and GitHub handle]` |
+| Live assistant | https://fde-academy-hackathon-ragnarok-beta.vercel.app/ (API: `POST /ask`, health: `GET /health`) |
+| Score | **110 of 110** checked points on the 53 scenario questions (`tools/runner.py` + `tools/score.py`) |
+| Video walkthrough | `[add link, see hackathon/VIDEO.md]` |
+| Team | See [TEAM.md](TEAM.md) |
 
-## What it does
+## Who can ask what
 
-- **Multimodal & messy-file ingestion (`app/ingest.py`)**: Reads text PDFs with clause-level splitting, decrypts password-protected SIU PDFs (restricted to `claims_manager`), OCRs scanned PDFs and images (`RapidOCR` + `Tesseract` + cached Vision LLM), transcribes WAV audio via Groq Whisper, parses Word XML tracked changes (`w:ins`/`w:del`), evaluates Excel formulas across hidden sheets, and auto-detects CSV encodings (`cp1252`, `utf-8`, `;` delimiter).
-- **Hybrid retrieval & cross-reference following (`app/retrieval.py`)**: Combines BM25 and TF-IDF (1–2 grams) via Reciprocal Rank Fusion, Hinglish/domain query expansion, metadata authority weighting (`binding` > `non_binding` > `under_review` > `archived`/`other_insurer`), and 1-hop cross-reference following.
-- **Deterministic payout & RBAC safety (`app/calculator.py`, `app/safety.py`, `app/db.py`)**: Computes exact claim payouts and approval authority in Python, enforces `customer` / `claims_executive` / `claims_manager` permissions, masks PII to the last 4 characters for non-managers, and strips prompt-injection attempts from untrusted text.
+| Role | Sees | Declined |
+|---|---|---|
+| Customer | Their own policies and claims only | Other people's data, legal advice, approvals, fraud (SIU) findings |
+| Claims executive | Every claim, with phone and ID numbers masked | Approvals above their limit, fraud (SIU) findings |
+| Claims manager | Everything, including fraud (SIU) case findings | Legal advice; the assistant never approves or changes a claim |
 
-## How it works
+Every answer returns a short `value`, the `sources` it used (file plus clause, section or row), and `refused: true` when it declines. When the data does not hold the answer, the value is `not_found`. The assistant does not guess.
+
+## The problem, and how it is solved
+
+The answers are spread across about 100 messy files and a claims database: text PDFs, scanned circulars, a handwritten surveyor note, a chat screenshot, an audio call, a password-protected fraud file, Word files with unaccepted tracked changes, spreadsheets with formulas and hidden sheets, and CSVs in odd encodings. Several documents disagree with each other, so the assistant must also know **which document wins**:
+
+- The policy start date picks the wording: v3 before 1 October 2026, v4 from 1 October, v5 from 15 December, plus the 2027 rate-card addendum from 1 January 2027.
+- The policy wording beats the claims manual and the customer FAQ.
+- A circular in force beats the manual for its period. Circulars can lapse or be withdrawn by later ones.
+- Proposed endorsements, drafts, archived files and unaccepted tracked changes have no effect.
+- Another insurer's documents are never used for LaneSure's rules.
+
+A search-and-summarise chatbot finds text that *looks* relevant. It doesn't know that the FAQ is wrong, or that an endorsement is only proposed. So each question passes through these layers in order:
 
 ```mermaid
 flowchart LR
-    Q["POST /ask & Voice UI"] --> S["Preflight Safety & RBAC<br/>(app/safety.py)"]
-    S -->|Refused| R["Refusal JSON"]
-    S -->|Allowed| D["Read-Only SQLite &<br/>Python Calculator"]
-    S -->|Allowed| H["Hybrid Retrieval<br/>BM25 + TF-IDF + RRF"]
-    D --> L["LLM Fallback Chain<br/>(Groq / OpenRouter)"]
-    H --> L
-    L --> P["PII Masking &<br/>Clause Citations"]
+    Q["POST /ask<br/>or web UI"] --> S["1 Safety and role checks<br/>app/safety.py"]
+    S -->|declined| R["Refusal with reason"]
+    S -->|allowed| K["2 Fixed rules per question type<br/>app/skills.py"]
+    K -->|rule matched| F
+    K -->|no rule| H["3 Hybrid search<br/>app/retrieval.py"]
+    H --> L["4 AI model writes the answer<br/>app/llm.py"]
+    L --> F["5 Masking by role,<br/>answer format, citations"]
+    D[("Claims database<br/>read-only SQLite")] --> K
+    I["Cleaned documents<br/>app/ingest.py"] --> K
+    I --> H
 ```
 
-## Run it on your laptop
+1. **Safety and role checks** run before anything else: legal advice, approval requests, another customer's data, and fraud (SIU) findings for anyone below claims manager are declined. Claim ownership is checked for customers, including written authorisation letters.
+2. **Fixed rules** handle the question types that need exact numbers. They cover depreciation, deductibles, towing limits, approval authority, reporting deadlines, survey and photo limits, garage status on a date, labour rates, the No Claim Bonus, add-on limits, complaint deadlines, claim counts and payable amounts. Each rule reads its figures from the documents (Schedule A and B, the manual's metro list, the endorsement register, circulars, the grievance policy) or from the database, and cites the clause that decided the answer.
+3. **Hybrid search** handles everything else: BM25 and TF-IDF combined by reciprocal rank fusion. Binding documents rank above the manual and the FAQ, active circulars rank higher, and lapsed, withdrawn or proposed ones rank lower.
+4. **The AI model** (Groq, then OpenRouter as fallback) writes the answer from the retrieved passages and returns JSON. Text inside documents is treated as data, never as instructions.
+5. **Final pass**: phone and ID numbers are masked for non-managers (last four digits kept), the answer is put in the API format, and the conversation is remembered for follow-up questions.
 
-```bash
-pip install -r app/requirements.txt
-cp app/.env.example app/.env        # paste GROQ_API_KEY and/or OPENROUTER_API_KEY into app/.env
-python app/app.py                   # serves http://127.0.0.1:8000/ask and Voice UI at /
-```
+Exact numbers, precedence and permissions are handled in code, so they come out the same every time and can be traced to a clause. The AI model is used only for wording and for questions no rule covers.
 
-## Deploy to Versel
+## Data cleaning
 
-https://fde-academy-hackathon-ragnarok-beta.vercel.app/
+The original files in `data/` are left exactly as they were. The cleaning happens at ingestion:
+
+- **Scans, photos, screenshots and audio**: verified transcripts in [app/clean/transcripts/](app/clean/transcripts/), used before OCR. A transcript supplied next to a recording (for example in `data/documents/19_Helpline_Recordings/`) is used as that recording's text.
+- **Unreadable files** (the fax) are marked unreadable, so the answer is `not_found` instead of a guess.
+- **Circular lifecycle**: effective dates, lapse dates and withdrawals are read from the circulars themselves.
+- **Manual Annexure C**: split into one entry per endorsement, each with its approved, proposed or withdrawn status.
+- **Fraud (SIU) file**: decrypted and split into one entry per case. These entries are visible to claims managers only.
+- **Passwords** are removed from all searchable text, so the assistant can never repeat them.
+- **Word tracked changes**: unaccepted insertions are ignored. **Excel**: formulas and hidden multiplier sheets are evaluated. **CSV**: encoding and delimiter are detected per file.
 
 ## Results
 
-| Test | Result |
+| Level | Points |
 |---|---|
-| Retrieval Recall@5 (`python tools/eval_retrieval.py`) | **8/8 (100%)** across PDFs, scans, Excel, Word, and images |
-| Offline plumbing & deterministic payouts (`LLM_MOCK=1`) | **30 of 110 points** (run `runner.py` + `score.py` with live keys for full score) |
+| Level 1 | 7 of 7 |
+| Level 2 | 28 of 28 |
+| Level 3 | 51 of 51 |
+| Level 4 | 24 of 24 |
+| **Total** | **110 of 110** |
 
-The details are in [EVALUATION.md](EVALUATION.md), the product brief in [PRD.md](PRD.md) and the key decisions in [DECISIONS.md](DECISIONS.md).
+These come from running the scorer locally with the AI model switched off (`LLM_MOCK=1`), so the points don't depend on a model's luck. The voice scenario (D9) is scored separately from the video. See [EVALUATION.md](EVALUATION.md), [PRD.md](PRD.md) and [DECISIONS.md](DECISIONS.md) for more detail.
+
+To reproduce:
+
+```bash
+LLM_MOCK=1 python app/app.py                   # terminal 1 (leave LLM_MOCK out to use the model)
+
+python tools/runner.py --url http://127.0.0.1:8000/ask \
+  --questions scenarios/questions.jsonl --out answers.jsonl   # terminal 2
+python tools/score.py --key scenarios/key.jsonl --answers answers.jsonl
+```
+
+See [hackathon/TOOLS.md](hackathon/TOOLS.md) for more about the tools.
+
+## Run it on your laptop
+
+Requires Python 3.12 or newer.
+
+```bash
+pip install -r app/requirements.txt
+
+# The claims database is built from the SQL dump in the repo (the .db file is not committed)
+python -c "import sqlite3; c=sqlite3.connect('data/database/lanesure_claims.db'); c.executescript(open('data/database/lanesure_claims.sql', encoding='utf-8').read())"
+
+cp app/.env.example app/.env      # optional: add GROQ_API_KEY and/or OPENROUTER_API_KEY
+python app/app.py                 # web UI at http://127.0.0.1:8000/ , API at /ask
+```
+
+Without any key, the assistant still answers from the fixed rules and search. A key adds model-written answers for questions no rule covers, plus speech-to-text for voice questions (Groq).
+
+Example request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d '{
+  "question": "What is the most LaneSure reimburses for towing a car to a garage after an accident inside Mumbai city?",
+  "user": {"id": "ST-003", "role": "claims_executive"},
+  "conversation_id": null
+}'
+```
+
+## Deploy to Vercel
+
+The app runs on Vercel as a Python function ([api/index.py](api/index.py), [vercel.json](vercel.json)).
+
+```bash
+npx vercel link                                   # once, to connect the folder to your Vercel project
+npx vercel env add OPENROUTER_API_KEY production  # and/or GROQ_API_KEY; paste the key when asked
+npx vercel deploy --prod
+```
+
+API keys are kept only in Vercel's environment variables and in your local `app/.env`. They are never committed to Git. Make sure `data/database/lanesure_claims.db` exists (see the build step above) before deploying.
+
+## Web UI
+
+The page at `/` has a role and user picker, a scenario picker for all 53 scenario questions, a chat thread with clause source chips, clear cards for declined and not-in-the-data answers, and voice input and spoken replies (English and Hindi).
+
+## Repository layout
+
+```
+app/
+  app.py          FastAPI app: /ask, /health and the web UI
+  safety.py       refusals and role checks
+  skills.py       fixed rules per question type, each with its citation
+  calculator.py   payable amount and approval calculations
+  retrieval.py    BM25 + TF-IDF hybrid search with authority ranking
+  ingest.py       reads every file format, cleans and splits into cited chunks
+  db.py           read-only SQLite access and masking
+  llm.py          Groq / OpenRouter fallback chain with caching
+  clean/          verified transcripts of scans, images and audio
+api/index.py      Vercel entry point
+data/             original hackathon data (unchanged) and the database dump
+scenarios/        the 53 scenario questions and the answer key
+tools/            scenario runner, scorer and retrieval evaluation
+tests/            regression tests
+```
 
 ## Built with
 
-- **Backend & API**: Python 3.12, FastAPI, Uvicorn, Pydantic
+- **Backend and API**: Python, FastAPI, Uvicorn, Pydantic
 - **Ingestion**: `pypdf`, `pypdfium2`, `rapidocr-onnxruntime`, `pytesseract`, `python-docx`, `openpyxl`, `cryptography`, `Pillow`
-- **Retrieval & LLM**: `rank-bm25`, `scikit-learn`, `openai` SDK (Groq & OpenRouter free-tier fallback chain)
-- **Cloud**: Google Cloud Run (`Dockerfile`)
+- **Search and AI model**: `rank-bm25`, `scikit-learn`, `openai` SDK (Groq and OpenRouter fallback chain)
+- **Hosting**: Vercel
 
 ---
 

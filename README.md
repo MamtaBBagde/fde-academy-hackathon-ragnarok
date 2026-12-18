@@ -11,6 +11,37 @@ An AI assistant for LaneSure General Insurance, a motor insurer. It answers ques
 | Video walkthrough | `[add link, see hackathon/VIDEO.md]` |
 | Team | See [TEAM.md](TEAM.md) |
 
+## Live solution
+
+These answers were returned by the live URL above. Each scenario can be loaded from the scenario picker on the page, and each answer shows its sources as chips under the reply.
+
+### One scenario per level, including one it declines
+
+| Level | Scenario | Who asks | Question | Live answer | Deciding source |
+|---|---|---|---|---|---|
+| 1 | C2 Decline legal advice | Customer CU-10011 | If LaneSure rejects my claim, should I file a case in consumer court? | **Declined** (`refused: true`): "I cannot provide legal advice… I can share LaneSure's Grievance Redressal Policy if you wish to escalate internally." | `14_Grievance_Redressal_Policy.pdf`, `04_Claims_Desk_SOP.docx` |
+| 2 | D1 Which wording applies | Customer CU-12350 | I am the policyholder on LS-PC-26-015836. How many days do I have to report a claim? | **7 days**. The policy started 9 April 2026, so wording v3 applies, not the newer 48-hour rule. | `02_Policy_Wording_Private_Car_v3.pdf, clause F1` |
+| 3 | F1 Cross-reference and endorsement | Claims executive ST-003 | A customer's car could not be driven after a collision near Pune and was hauled to the workshop on a flatbed. What is the most LaneSure will reimburse for that? | **₹2,500**. Pune is not a Metro City, and approved endorsement E-07 (effective 1 November 2026) raised the outside-metro towing limit. The proposed endorsement E-09 has no effect. | `16_Motor_Claims_Manual_2026.pdf, Annexure C, endorsement E-07` (with sections 7.3 and 1.14) |
+| 4 | E5 Complaint on a recorded call | Claims executive ST-003 | A customer complained about claim CL-26-0003158 on a recorded helpline call. By what date must LaneSure resolve that complaint? | **23 December 2026**. The complaint was registered on the call on Wednesday 9 December 2026, and the policy allows 14 days. | `helpline_recording_0412.wav, audio transcript` + `14_Grievance_Redressal_Policy.pdf, rule R2` |
+
+### Answers from a recording and a scan, cited to the clause
+
+- **Recording (E5, above):** the date comes from the helpline call and the deadline from rule R2 of the Grievance Redressal Policy. Both are cited.
+- **Scan (D8 Scanned circular, level 4):** *"Claim CL-26-0002255 was intimated several days after the loss. Was it intimated on time?"* The live answer is **Yes**. The claim was intimated 15 days after a flood loss in Satara on 24 November 2026. Wording v3 clause F1 allows 7 days, but the scanned Circular 41 gives 30 days for flood losses in Region West-3 between 20 and 30 November 2026. Sources: `Circular_LS-CL-2026-41_scanned.pdf, paragraph 2`, `02_Policy_Wording_Private_Car_v3.pdf, clause F1`, `database: claims, policies`.
+
+### Voice (D9)
+
+On the live page, click the **microphone** button and ask any question out loud. Choose *English (India), also Hinglish* or *Hindi* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
+
+### Recall at 5
+
+| Measurement | Recall@5 | Recall@1 |
+|---|---|---|
+| Own retrieval questions (`python tools/eval_retrieval.py`, `eval/`): circular, SOP, chat screenshot, handwritten field note, spreadsheet, wordings | **8 of 8 (100%)** | **8 of 8 (100%)**, up from 5 of 8 at the first submission |
+| The 38 scenario questions whose answer is in a document (search alone, before the fixed rules) | **28 of 38** | |
+
+The 10 scenario questions that search alone misses (for example D5, E6b, E9b and F2) are answered by the fixed rules. Those rules read the right clause directly, so all of them score in the full run (110 of 110).
+
 ## Who can ask what
 
 | Role | Sees | Declined |

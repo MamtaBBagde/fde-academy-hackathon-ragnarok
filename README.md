@@ -1,4 +1,4 @@
-# LaneSure Claims Desk AI Assistant
+# LaneSure Claims AI Assistant
 
 App link: https://fde-academy-hackathon-ragnarok-beta.vercel.app/
 

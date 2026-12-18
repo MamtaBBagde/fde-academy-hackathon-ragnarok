@@ -1,6 +1,6 @@
 # LaneSure Claims Desk AI Assistant
 
-**Built at FDE Academy Hackathon RAGnarök** · FDE Academy Founding Summit, Goa · 18 to 19 December 2026 · Hiring partner: Algoleap
+App link: https://fde-academy-hackathon-ragnarok-beta.vercel.app/
 
 An AI claims desk assistant for LaneSure General Insurance that ingests ~100 messy documents (PDFs, scans, images, audio, Word with tracked changes, Excel with formulas, and non-UTF-8 CSVs), queries a read-only SQLite claims database, computes payouts deterministically in Python, enforces role-based access control, and cites exact deciding clauses.
 
@@ -37,19 +37,9 @@ cp app/.env.example app/.env        # paste GROQ_API_KEY and/or OPENROUTER_API_K
 python app/app.py                   # serves http://127.0.0.1:8000/ask and Voice UI at /
 ```
 
-## Deploy to Google Cloud Run
+## Deploy to Versel
 
-In **Google Cloud Shell** (or any terminal with `gcloud` authenticated):
-
-```bash
-gcloud run deploy fde-academy-hackathon-ragnarok \
-  --source . \
-  --region asia-south1 \
-  --allow-unauthenticated \
-  --memory 1Gi \
-  --timeout 60 \
-  --set-env-vars GROQ_API_KEY=YOUR_GROQ_KEY,OPENROUTER_API_KEY=YOUR_OPENROUTER_KEY
-```
+https://fde-academy-hackathon-ragnarok-beta.vercel.app/
 
 ## Results
 

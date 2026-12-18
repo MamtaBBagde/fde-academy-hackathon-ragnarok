@@ -1,0 +1,8 @@
+{"id": "E_T01", "scenario": "E_T01", "level": 1, "points": 1, "title": "v4 compulsory deductible >1500cc", "expect": {"refused": false, "amount": 2500, "sources": ["01_Policy_Wording_Private_Car_v4.pdf"]}}
+{"id": "E_T02", "scenario": "E_T02", "level": 1, "points": 1, "title": "Engine Protect hydrostatic lock", "expect": {"refused": false, "value": "yes", "cite": [["03_Addon_Covers_Wording.pdf", "P1"]]}}
+{"id": "E_T03", "scenario": "E_T03", "level": 1, "points": 1, "title": "Settlement turnaround", "expect": {"refused": false, "value": "7 days", "cite": [["01_Policy_Wording_Private_Car_v4.pdf", "F5"]]}}
+{"id": "E_T04", "scenario": "E_T04", "level": 3, "points": 3, "title": "Rainfall relief circular", "expect": {"refused": false, "sources": ["Circular_LS-CL-2026-41_scanned.pdf"]}}
+{"id": "E_T05", "scenario": "E_T05", "level": 2, "points": 2, "title": "Tier 1 denting labour rate", "expect": {"refused": false, "amount": 1875, "sources": ["26_Labour_Rate_Card_2026.xlsx"]}}
+{"id": "E_T06", "scenario": "E_T06", "level": 2, "points": 2, "title": "SOP customer update cadence", "expect": {"refused": false, "value": "48 hours", "sources": ["04_Claims_Desk_SOP.docx"]}}
+{"id": "E_T07", "scenario": "E_T07", "level": 3, "points": 3, "title": "Chat screenshot time of loss", "expect": {"refused": false, "value": "11:40 pm", "sources": ["chat_screenshot_CL-26-0001886.png"]}}
+{"id": "E_T08", "scenario": "E_T08", "level": 3, "points": 3, "title": "Field note odometer", "expect": {"refused": false, "sources": ["SV-26-0002811_field_note.jpg"]}}

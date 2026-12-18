@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+pypdf
+rank-bm25
+openai
+python-docx
+openpyxl
+pypdfium2
+pytesseract
+rapidocr-onnxruntime
+cryptography
+pillow
+scikit-learn
+numpy

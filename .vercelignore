@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+app/.env
+.env
+answers*.jsonl
+eval_answers.jsonl
+*.log

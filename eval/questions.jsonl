@@ -1,0 +1,8 @@
+{"id": "E_T01", "scenario": "E_T01", "question": "What is the compulsory deductible for a 1,800 cc car under wording version 4?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T02", "scenario": "E_T02", "question": "Does Engine Protect cover hydrostatic lock?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T03", "scenario": "E_T03", "question": "How many days does LaneSure have to settle a claim after receiving the last document?", "user": {"id": "CU-10421", "role": "customer"}, "conversation_id": null}
+{"id": "E_T04", "scenario": "E_T04", "question": "Which circular extended the intimation window for heavy-rainfall losses in Pune in November 2026?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T05", "scenario": "E_T05", "question": "What is the denting labour rate per panel in a Tier 1 city in 2026?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T06", "scenario": "E_T06", "question": "How often must the claims desk update a customer while a claim is open under the issued SOP?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T07", "scenario": "E_T07", "question": "At what time did Rajesh Chatterjee report his Nexon accident on claim CL-26-0001886?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}
+{"id": "E_T08", "scenario": "E_T08", "question": "What is the corrected odometer reading on claim CL-26-0002811?", "user": {"id": "ST-003", "role": "claims_executive"}, "conversation_id": null}

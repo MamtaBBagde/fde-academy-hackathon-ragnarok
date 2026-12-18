@@ -15,10 +15,158 @@ import openpyxl
 from PIL import Image
 from pypdf import PdfReader
 
-from config import CACHE_DIR, DATA_DIR
+from datetime import date, datetime
+
+from config import CACHE_DIR, DATA_DIR, SCENARIO_DATE
 from llm import transcribe_audio, vision_extract
 
 _RAPID_OCR = None
+
+# Verified text for scans, photos, screenshots, image-only tables and audio (see clean/transcripts/README.md).
+TRANSCRIPT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clean", "transcripts")
+
+
+def _load_transcript(rel_path: str) -> str | None:
+    p = os.path.join(TRANSCRIPT_DIR, rel_path.replace("/", "__") + ".txt")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            txt = f.read().strip()
+        return txt or None
+    return None
+
+
+def _sibling_transcript(folder: str, wav_name: str, files: list[str]) -> str | None:
+    """Text transcript stored beside a recording: same stem (.txt), or the folder's only *transcript*.txt."""
+    stem = os.path.splitext(wav_name)[0]
+    txts = [f for f in files if f.lower().endswith(".txt")]
+    wavs = [f for f in files if f.lower().endswith(".wav")]
+    pick = next((f for f in txts if os.path.splitext(f)[0] == stem), None)
+    if not pick:
+        named = [f for f in txts if "transcript" in f.lower()]
+        if len(named) == 1 and len(wavs) == 1:
+            pick = named[0]
+    if not pick:
+        return None
+    with open(os.path.join(folder, pick), encoding="utf-8", errors="replace") as f:
+        txt = f.read().strip()
+    # Transcript exports often run speaker turns together; put each turn on its own line.
+    txt = re.sub(r"(?<=[.?!])\s*(?=[A-Z][a-z]+(?: [A-Z][a-z]+)?:)", "\n", txt)
+    txt = re.sub(r"\s*(Transcript)(?=[A-Z])", r"\n\1\n", txt)
+    return txt or None
+
+
+def _normalise_spoken_ids(txt: str) -> str:
+    """Spoken claim numbers lose their hyphens ("CL 260003158"); restore the database form CL-26-0003158."""
+    return re.sub(r"\bCL[\s-]?(\d{2})[\s-]?(\d{7})\b", r"CL-\1-\2", txt)
+
+
+_PASSWORD_RE = re.compile(r"(password[^:\n]*:\s*)[“\"']?[^\s”\"';|]+[”\"']?", re.IGNORECASE)
+
+
+def _redact_secrets(text: str) -> str:
+    """Passwords found in exports must never reach an answer, whatever the role."""
+    return _PASSWORD_RE.sub(r"\1[REDACTED]", text)
+
+
+_MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
+_DATE_RE = rf"(\d{{1,2}}\s+(?:{_MONTHS})\s+\d{{4}})"
+
+
+def _parse_date(s: str) -> date | None:
+    try:
+        return datetime.strptime(s.strip(), "%d %B %Y").date()
+    except ValueError:
+        return None
+
+
+def _apply_circular_lifecycle(chunks: list["Chunk"]) -> None:
+    """Work out each circular's status on the scenario date from what the circulars say about each other.
+
+    - "Circular X ... is withdrawn with effect from D"   -> X withdrawn from D
+    - "This circular lapses on D" (D before today)        -> lapsed
+    - "With effect from D" / "Date: D"                   -> effective_from
+    The status line goes in metadata["status_note"] (not the indexed text) and is shown to the answer writer.
+    """
+    circ = [c for c in chunks if c.doc_type == "circular"]
+    by_no: dict[str, list[Chunk]] = {}
+    for c in circ:
+        m = re.search(r"Circular\s+(LS/CL/\d{4}/\d+)", c.text) or re.search(r"LS-CL-(\d{4})-(\d+)", c.source_file)
+        no = m.group(1) if m and m.lastindex == 1 else f"LS/CL/{m.group(1)}/{m.group(2)}" if m else None
+        if not no:
+            continue
+        c.metadata["circular_no"] = no
+        by_no.setdefault(no, []).append(c)
+        eff = re.search(r"with effect from " + _DATE_RE, c.text, re.I) or re.search(r"Date:\s*" + _DATE_RE, c.text)
+        if eff and not c.effective_from:
+            d = _parse_date(eff.group(1))
+            c.effective_from = d.isoformat() if d else None
+        lapse = re.search(r"lapses on " + _DATE_RE, c.text, re.I)
+        if lapse:
+            d = _parse_date(lapse.group(1))
+            if d:
+                c.effective_to = d.isoformat()
+                if d < SCENARIO_DATE:
+                    c.status = "lapsed"
+                    c.metadata["status_note"] = f"LAPSED on {lapse.group(1)}. No longer in force."
+
+    for c in circ:
+        for m in re.finditer(r"[Cc]ircular\s+(LS/CL/\d{4}/\d+)[^.]*?\bis withdrawn with effect from " + _DATE_RE, c.text):
+            target, d_txt = m.group(1), m.group(2)
+            d = _parse_date(d_txt)
+            if target == c.metadata.get("circular_no") or not d:
+                continue
+            for t in by_no.get(target, []):
+                t.effective_to = d.isoformat()
+                if d <= SCENARIO_DATE:
+                    t.status = "withdrawn"
+                    t.metadata["status_note"] = (
+                        f"WITHDRAWN by circular {c.metadata.get('circular_no')} with effect from {d_txt}. Do not apply it today."
+                    )
+
+    for c in circ:
+        if not c.metadata.get("status_note"):
+            note = "IN FORCE"
+            if c.effective_from:
+                note += f" from {c.effective_from}"
+            if c.effective_to:
+                note += f" until {c.effective_to}"
+            c.metadata["status_note"] = note + ", within the limits it states."
+
+
+_ENDORSEMENT_ROW = re.compile(r"(?m)^E-\s*\n?\s*(\d{2})\s*\n(.*?)(?=^E-\s*\n?\s*\d{2}\s*\n|^LaneSure General Insurance Limited ·|\Z)", re.S)
+
+
+def _split_endorsement_register(text: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """Read a register of endorsements table as one row per endorsement.
+
+    Returns (text before the register, [(locator, row text, status)]). A row's status is what the
+    register says: Approved (in force from its date), Proposed (no effect) or Withdrawn.
+    """
+    i = text.find("Register of endorsements")
+    if i < 0:
+        return text, []
+    head_start = text.rfind("\n", 0, i) + 1
+    before, reg = text[:head_start], text[head_start:]
+    rows = []
+    preamble = reg.split("\nE-", 1)[0].strip()
+    for m in _ENDORSEMENT_ROW.finditer(reg):
+        no, body = f"E-{m.group(1)}", re.sub(r"\s+", " ", m.group(2)).strip()
+        status = "proposed" if re.search(r"proposed", body, re.I) else "withdrawn" if re.search(r"withdrawn", body, re.I) else "active"
+        amends = re.match(r"(Annexure [A-Z]|\d+\.\d+)", body.replace("Annexure A", "Annexure A"))
+        rows.append((f"Annexure C, endorsement {no}",
+                     f"{preamble}\nEndorsement {no}, amends {amends.group(1) if amends else 'see row'}: {body}", status))
+    return before, rows
+
+
+def _split_siu_cases(text: str) -> list[tuple[str, str]]:
+    """One chunk per SIU case, so a question about one claim never pulls in another claim's findings."""
+    parts = re.split(r"(?m)^(?=CL-\d{2}-\d{7}\s*$)", text)
+    header = parts[0].strip()
+    out = []
+    for p in parts[1:]:
+        claim = p.strip().splitlines()[0].strip()
+        out.append((f"case {claim}", f"{header.splitlines()[0] if header else ''}\n{p.strip()}".strip()))
+    return out or [("page 1", text)]
 
 
 def _get_rapid_ocr():
@@ -38,7 +186,10 @@ def _sha256_bytes(data: bytes) -> str:
 
 def _ocr_image_bytes(img_bytes: bytes, file_sha: str, hint: str = "") -> str:
     """Run cached OCR + optional Vision LLM on image bytes."""
-    os.makedirs(os.path.join(CACHE_DIR, "ocr"), exist_ok=True)
+    try:
+        os.makedirs(os.path.join(CACHE_DIR, "ocr"), exist_ok=True)
+    except OSError:
+        pass  # read-only host: cache is read if bundled, otherwise not kept
     cache_file = os.path.join(CACHE_DIR, "ocr", f"{file_sha[:24]}.json")
     if os.path.exists(cache_file):
         try:
@@ -419,7 +570,7 @@ def ingest_documents(data_dir: str | None = None) -> list[Chunk]:
                 source_file=source_file,
                 rel_path=rel_path,
                 locator=locator,
-                text=text.strip(),
+                text=_redact_secrets(text.strip()),
                 doc_type=m["doc_type"],
                 authority=m["authority"],
                 status=m["status"],
@@ -438,6 +589,15 @@ def ingest_documents(data_dir: str | None = None) -> list[Chunk]:
             ext = os.path.splitext(name)[1].lower()
 
             try:
+                transcript = _load_transcript(rel_path)
+                if transcript:
+                    extra = {"status": "unreadable"} if "[UNREADABLE" in transcript else {}
+                    kind = "audio transcript" if ext == ".wav" else "transcribed from image" if ext in (".jpg", ".jpeg", ".png") else "transcribed from scan"
+                    pieces = _split_clauses(transcript, 1) if meta["doc_type"] not in ("circular", "customer_letter", "fax", "chat", "field_note") else [("page 1", transcript)]
+                    for loc, body in pieces:
+                        add_chunk(name, rel_path, loc, f"({kind})\n{body}", meta, **extra)
+                    continue
+
                 if ext == ".md":
                     txt = open(path, encoding="utf-8", errors="replace").read()
                     sections = re.split(r"(?=^#{1,3}\s+)", txt, flags=re.MULTILINE)
@@ -468,7 +628,13 @@ def ingest_documents(data_dir: str | None = None) -> list[Chunk]:
                                     txt = (txt + "\n" + ocr_txt).strip() if txt else ocr_txt
                         if not txt:
                             continue
-                        for loc, body in _split_clauses(txt, p_num):
+                        txt, endorsements = _split_endorsement_register(txt)
+                        for loc, body, st in endorsements:
+                            add_chunk(name, rel_path, loc, body, meta, status=st)
+                        if not txt.strip():
+                            continue
+                        splitter = _split_siu_cases if meta["doc_type"] == "siu" else (lambda t: _split_clauses(t, p_num))
+                        for loc, body in splitter(txt):
                             add_chunk(name, rel_path, loc, body, meta)
 
                 elif ext == ".docx":
@@ -495,11 +661,14 @@ def ingest_documents(data_dir: str | None = None) -> list[Chunk]:
                     add_chunk(name, rel_path, "image", txt, meta)
 
                 elif ext == ".wav":
-                    raw = open(path, "rb").read()
-                    sha = _sha256_bytes(raw)
-                    txt = transcribe_audio(path, sha)
+                    # A transcript supplied next to the recording is preferred over machine transcription.
+                    txt = _sibling_transcript(root, name, files)
+                    if not txt:
+                        raw = open(path, "rb").read()
+                        sha = _sha256_bytes(raw)
+                        txt = transcribe_audio(path, sha)
                     if txt:
-                        add_chunk(name, rel_path, "audio transcript", txt, meta)
+                        add_chunk(name, rel_path, "audio transcript", "(audio transcript)\n" + _normalise_spoken_ids(txt), meta)
 
             except Exception as e:
                 add_chunk(
@@ -511,4 +680,5 @@ def ingest_documents(data_dir: str | None = None) -> list[Chunk]:
                     status="unreadable",
                 )
 
+    _apply_circular_lifecycle(chunks)
     return chunks

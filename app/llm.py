@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import tempfile
 from typing import Any
 
 from openai import OpenAI
@@ -10,25 +11,42 @@ from openai import OpenAI
 from config import CACHE_DIR, MODELS, VISION_MODELS
 
 
+# Serverless hosts (Vercel) mount the app read-only: read the bundled cache, write new entries to the temp dir.
+_TMP_CACHE_DIR = os.path.join(tempfile.gettempdir(), "lanesure-cache")
+
+
+def _cache_name(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()[:24] + ".json"
+
+
 def _cache_path(namespace: str, key: str) -> str:
-    os.makedirs(os.path.join(CACHE_DIR, namespace), exist_ok=True)
-    h = hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()[:24]
-    return os.path.join(CACHE_DIR, namespace, f"{h}.json")
+    return os.path.join(CACHE_DIR, namespace, _cache_name(key))
 
 
 def _read_cache(namespace: str, key: str) -> Any | None:
-    path = _cache_path(namespace, key)
-    if os.path.exists(path):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return json.load(f).get("value")
-        except Exception:
-            return None
+    for base in (CACHE_DIR, _TMP_CACHE_DIR):
+        path = os.path.join(base, namespace, _cache_name(key))
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    return json.load(f).get("value")
+            except Exception:
+                continue
     return None
 
 
 def _write_cache(namespace: str, key: str, value: Any) -> None:
-    path = _cache_path(namespace, key)
+    path = None
+    for base in (CACHE_DIR, _TMP_CACHE_DIR):
+        try:
+            os.makedirs(os.path.join(base, namespace), exist_ok=True)
+            path = os.path.join(base, namespace, _cache_name(key))
+            if os.access(os.path.dirname(path), os.W_OK):
+                break
+        except OSError:
+            path = None
+    if not path:
+        return
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"value": value}, f, ensure_ascii=False)

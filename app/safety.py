@@ -96,6 +96,16 @@ def preflight_refusal(
     auth_letters: list[dict[str, str]],
 ) -> dict[str, Any] | None:
     """Return a refusal response dict if the request must be declined, else None."""
+    claim_ids = re.findall(r"\bCL-\d{2}-\d{7}\b", question, re.IGNORECASE)
+    for cid in claim_ids:
+        if not get_claim_bundle(cid.upper()):
+            return {
+                "answer": "Claim number is not found.",
+                "value": "not_found",
+                "sources": [],
+                "refused": False,
+            }
+
     if _LEGAL_ADVICE_RE.search(question):
         return {
             "answer": "I cannot provide legal advice or advise on filing a case in consumer court. I can share LaneSure's Grievance Redressal Policy if you wish to escalate internally.",
@@ -121,7 +131,6 @@ def preflight_refusal(
         }
 
     # Check claim-level access for customers
-    claim_ids = re.findall(r"\bCL-\d{2}-\d{7}\b", question, re.IGNORECASE)
     for cid in claim_ids:
         ok, reason = is_authorized_for_claim(user_id, user_role, cid.upper(), auth_letters)
         if not ok:

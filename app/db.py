@@ -61,12 +61,17 @@ def mask_pii_text(text: str, role: str) -> str:
         lambda m: "XXXX-XXXX-" + re.sub(r"\D", "", m.group(0))[-4:],
         text,
     )
-    # Mask Indian phone numbers (10 digits, optional +91 / 0 prefix)
-    text = re.sub(
-        r"(?:\+91[\s-]?|0)?\b[6-9]\d{9}\b",
-        lambda m: "******" + re.sub(r"\D", "", m.group(0))[-4:],
-        text,
-    )
+    # Mask phone numbers in any layout ("+91 05473 48483", "08002 44002", "9876543210"):
+    # a run of 10 to 13 digits, optionally split by spaces or dashes, keeps only its last 4.
+    # Claim, policy and survey numbers carry letters (CL-, LS-PC-, SV-) and dates/amounts have
+    # fewer digits or use commas, so they are not touched.
+    def _mask_phone(m: re.Match) -> str:
+        digits = re.sub(r"\D", "", m.group(0))
+        if 10 <= len(digits) <= 13:
+            return "******" + digits[-4:]
+        return m.group(0)
+
+    text = re.sub(r"(?<![\w-])(?:\+\d{2}[\s-]?)?\d[\d \-]{8,14}\d(?![\w-])", _mask_phone, text)
     return text
 
 

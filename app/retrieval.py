@@ -148,8 +148,10 @@ class HybridRetriever:
             elif c.authority == "other_insurer":
                 mult = 1.0 if wants_other else 0.25
 
-            if c.status in ("superseded", "withdrawn"):
+            if c.status in ("superseded", "withdrawn", "lapsed"):
                 mult *= 0.65
+            elif c.doc_type == "circular" and c.status == "active":
+                mult *= 1.15  # an in-force circular changes the base rule it names (PRIMER rule 7)
 
             for token in re.findall(r"\b(?:CL-\d+-\d+|LS-PC-\d+-\d+|G-\d+|LS/CL/\d+/\d+|SV-\d+-\d+)\b", query, re.I):
                 if token.lower() in c.text.lower() or token.lower() in c.source_file.lower():

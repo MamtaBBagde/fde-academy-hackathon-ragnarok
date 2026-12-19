@@ -555,15 +555,8 @@ def ui():
     .rail .hint { margin: 0 0 1.1rem; color: var(--muted); font-size: .95rem; }
     .q-menu .hint { margin-bottom: .6rem; }
     .session-fields { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
-    .q-groups { max-height: 58vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-    .q-items { margin: 0; padding: .4rem; list-style: none; }
-    .q-items li + li { border-top: 1px solid var(--line); }
-    .q-item { display: block; width: 100%; padding: .5rem .55rem; text-align: left; cursor: pointer; color: var(--ink); background: transparent; border: 0; border-radius: 8px; font: inherit; font-size: .875rem; line-height: 1.4; }
-    .q-item:hover { background: var(--navy-soft); color: var(--navy); }
-    .q-item:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 1px; }
-    .q-item[aria-current="true"] { background: var(--navy); color: #fff; }
-    .q-item .qid { display: inline-block; min-width: 2.2rem; margin-right: .35rem; color: var(--muted); font-size: .72rem; font-weight: 700; }
-    .q-item[aria-current="true"] .qid { color: #cfe0f1; }
+    .q-menu h2 label { cursor: pointer; }
+    .q-select { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .field { display: grid; gap: .35rem; margin-bottom: .9rem; }
     .field > span { color: var(--ink-2); font-size: .85rem; font-weight: 600; }
     .input {
@@ -816,11 +809,11 @@ def ui():
 
     <div class="layout">
       <aside class="rail" aria-label="Sample questions and settings">
-        <nav class="q-menu" aria-labelledby="qmenu-title">
-          <h2 id="qmenu-title">Sample questions</h2>
-          <p class="hint">Click a question to ask it.</p>
-          <div class="q-groups" id="qList"></div>
-        </nav>
+        <div class="q-menu">
+          <h2 id="qmenu-title"><label for="qSelect">Sample questions</label></h2>
+          <p class="hint" id="qHint">Pick a question from the list to ask it.</p>
+          <select id="qSelect" class="input q-select" aria-describedby="qHint"></select>
+        </div>
         <div class="rail-grid session-fields">
           <div class="field"><span>Role</span><div class="readonly" id="roleText"></div></div>
           <!-- role and record id sent with each question; set by sign-in and by the scenario picked -->
@@ -976,9 +969,12 @@ def ui():
     const roleScenarios = () => SCENARIOS.filter(s => s.role === $('role').value);
     function renderScenarios() {
       const mine = roleScenarios();
-      $('qList').innerHTML = '<ul class="q-items">' +
-        mine.map(s => `<li><button type="button" class="q-item" data-id="${s.id}" title="${esc(s.title)}"${s.id === activeScn ? ' aria-current="true"' : ''}><span class="qid">${s.id}</span>${esc(s.q)}</button></li>`).join('') +
-        '</ul>';
+      const sel = $('qSelect');
+      sel.innerHTML = `<option value="">Select a question (${mine.length})</option>` +
+        mine.map(s => `<option value="${s.id}">${s.id} · ${esc(s.q)}</option>`).join('');
+      sel.value = mine.some(s => s.id === activeScn) ? activeScn : '';
+      const cur = mine.find(s => s.id === sel.value);
+      sel.title = cur ? cur.q : '';
     }
     function loadScenario(id) {
       const s = SCENARIOS.find(x => x.id === id);
@@ -992,7 +988,8 @@ def ui():
       renderScenarios();
     }
     function askScenario(id) {
-      if ($('sendBtn').disabled) return;  // an answer is still on its way
+      if (!id) return;
+      if ($('sendBtn').disabled) { renderScenarios(); return; }  // an answer is still on its way: put the dropdown back
       loadScenario(id);
       if ($('q').value.trim()) sendAsk();
     }
@@ -1146,9 +1143,7 @@ def ui():
     $('micBtn').addEventListener('click', () => (rec ? stopVoice() : startVoice()));
     $('stopBtn').addEventListener('click', stopVoice);
     $('role').addEventListener('change', syncRole);
-    $('qList').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-id]'); if (b) askScenario(b.dataset.id);
-    });
+    $('qSelect').addEventListener('change', (e) => askScenario(e.target.value));
     $('newConv').addEventListener('click', () => {
       $('cid').value = newConvId();
       $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>New conversation</h3><p>Follow-up questions in this conversation remember the last claim you asked about.</p></div>';

@@ -22,13 +22,13 @@ The live app opens on a sign-in screen. Choose a role, then sign in with that ro
 | Claims executive | `ST-003` | `test` |
 | Claims manager | `ST-031` | `test` |
 
-The user IDs are real records in the claims database, so questions you type are answered as that customer or staff member. After sign-in, only the sample questions for your role are shown on the left. **Switch role**, or the browser's Back button, returns to the sign-in screen.
+The user IDs are real records in the claims database, so questions you type are answered as that customer or staff member. After sign-in, only the sample questions for your role are offered in the dropdown on the left. **Switch role**, or the browser's Back button, returns to the sign-in screen.
 
 The sign-in controls what the page shows. It is not account security: the passwords are public demo values, and the `/ask` API still takes the role in each request, as the hackathon scorer requires.
 
 ## Live solution
 
-These answers were returned by the live URL above. To repeat one, sign in with the role in the *Who asks* column, then click the question under *Sample questions* on the left. Each answer shows its sources as chips under the reply; click one to open the document with the cited section highlighted.
+These answers were returned by the live URL above. To repeat one, sign in with the role in the *Who asks* column, then pick the question from the *Sample questions* dropdown on the left. Each answer shows its sources as chips under the reply; click one to open the document with the cited section highlighted.
 
 ### One scenario per level, including one it declines
 
@@ -180,7 +180,7 @@ API keys are kept only in Vercel's environment variables and in your local `app/
 The page at `/` has:
 
 - **Sign-in screen**: choose Customer, Claims executive or Claims manager, then sign in with the demo account shown on the screen (see [Sign in](#sign-in)).
-- **Sample questions on the left**: one scrollable list of the scenario questions for the signed-in role, each with its scenario ID (A1, B5, F1 and so on). Click a question and it is asked straight away; the answer appears in the chat. The letter in the ID is the track it belongs to (table below). Each sample question is asked as the record it was written for (shown above the answer, for example *Asking as Customer CU-11971*).
+- **Sample questions on the left**: a dropdown list of the scenario questions for the signed-in role, each with its scenario ID (A1, B5, F1 and so on). Pick a question and it is asked straight away; the answer appears in the chat. The letter in the ID is the track it belongs to (table below). Each sample question is asked as the record it was written for (shown above the answer, for example *Asking as Customer CU-11971*).
 
   | Track | What it covers |
   |---|---|

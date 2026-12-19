@@ -46,7 +46,7 @@ These answers were returned by the live URL above. To repeat one, sign in with t
 
 ### Voice (D9)
 
-On the live page, click the **microphone** button and ask your full question out loud, then click **Stop** to get the answer; pauses while speaking are fine. Choose *English* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
+On the live page, click the **microphone** button and ask your full question out loud, then click **Stop** to get the answer; pauses while speaking are fine. Choose *English* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). **Speak answer aloud** is off by default; switch it on and the assistant reads the answer aloud, and the answer is tagged *Replied by voice*. The source chips stay on screen under the reply.
 
 ### Recall at 5
 
@@ -193,7 +193,7 @@ The page at `/` has:
 
 - **Chat** with clause source chips, clear cards for declined and not-in-the-data answers, and a **New conversation** button. A conversation ID is kept behind the scenes, so follow-up questions remember the last claim; each sign-in starts a fresh conversation.
 - **Document pop-up for every source**: click a source chip and the document opens in a pop-up, scrolled to the cited clause, section or row, which is highlighted. It follows the same access rules as the answers: customers can open only customer-facing documents, the SIU report opens only for Claims Managers, and personal details stay masked. The text comes from the cleaned index (`GET /source`); original files are never sent to the browser. Database sources are not shown to customers.
-- **Voice**: ask in English, click **Stop** when finished, and hear the answer read aloud.
+- **Voice**: ask in English, click **Stop** when finished; switch on **Speak answer aloud** (off by default) to hear the answer read aloud.
 - **Switch role** to go back to the sign-in screen.
 
 ## Repository layout

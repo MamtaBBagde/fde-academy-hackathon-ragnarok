@@ -554,7 +554,7 @@ def ui():
     .rail h2 { margin: 0 0 .25rem; font-size: 1.15rem; font-weight: 700; }
     .rail .hint { margin: 0 0 1.1rem; color: var(--muted); font-size: .95rem; }
     .q-menu .hint { margin-bottom: .6rem; }
-    .session-title { margin-top: 1.5rem !important; }
+    .session-fields { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
     .q-groups { max-height: 58vh; overflow-y: auto; padding-right: .25rem; }
     .q-group { margin: 0 0 .4rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
     .q-group summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .75rem; cursor: pointer; list-style: none; font-size: .9rem; font-weight: 700; color: var(--ink); }
@@ -821,17 +821,14 @@ def ui():
     </div>
 
     <div class="layout">
-      <aside class="rail" aria-label="Sample questions and session">
+      <aside class="rail" aria-label="Sample questions and settings">
         <nav class="q-menu" aria-labelledby="qmenu-title">
           <h2 id="qmenu-title">Sample questions</h2>
           <p class="hint">Click a question to ask it.</p>
           <div class="q-groups" id="qList"></div>
         </nav>
-        <h2 id="session-title" class="session-title">Session</h2>
-        <p class="hint">Answers and masking follow your role. Use Switch role to change it.</p>
-        <div class="rail-grid">
+        <div class="rail-grid session-fields">
           <div class="field"><span>Role</span><div class="readonly" id="roleText"></div></div>
-          <div class="field"><span>Asking as record</span><div class="readonly" id="uidText"></div></div>
           <!-- role and record id sent with each question; set by sign-in and by the scenario picked -->
           <input type="hidden" id="role" value="" />
           <input type="hidden" id="uid" value="" />
@@ -842,7 +839,7 @@ def ui():
               <option value="en-IN">English</option>
             </select>
           </label>
-          <label class="switch"><input type="checkbox" id="speak" checked /><span class="track" aria-hidden="true"></span>Speak answer aloud</label>
+          <label class="switch"><input type="checkbox" id="speak" /><span class="track" aria-hidden="true"></span>Speak answer aloud</label>
         </div>
       </aside>
 
@@ -918,7 +915,6 @@ def ui():
       const label = ROLE_LABELS[$('role').value] || $('role').value;
       $('roleBadge').textContent = label;
       $('roleText').textContent = label;
-      $('uidText').textContent = $('uid').value;
     }
     function autoGrow() { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }
 

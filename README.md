@@ -180,7 +180,7 @@ API keys are kept only in Vercel's environment variables and in your local `app/
 The page at `/` has:
 
 - **Sign-in screen**: choose Customer, Claims executive or Claims manager, then sign in with the demo account shown on the screen (see [Sign in](#sign-in)).
-- **Sample questions on the left**: the scenario questions for the signed-in role, in six collapsible tracks with a count on each. Click a question and it is asked straight away; the answer appears in the chat. Hovering a track shows its short description. Each sample question is asked as the record it was written for (shown above the answer, for example *Asking as Customer CU-11971*).
+- **Sample questions on the left**: one scrollable list of the scenario questions for the signed-in role, each with its scenario ID (A1, B5, F1 and so on). Click a question and it is asked straight away; the answer appears in the chat. The letter in the ID is the track it belongs to (table below). Each sample question is asked as the record it was written for (shown above the answer, for example *Asking as Customer CU-11971*).
 
   | Track | What it covers |
   |---|---|

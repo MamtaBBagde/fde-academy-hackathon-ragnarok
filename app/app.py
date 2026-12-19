@@ -555,15 +555,9 @@ def ui():
     .rail .hint { margin: 0 0 1.1rem; color: var(--muted); font-size: .95rem; }
     .q-menu .hint { margin-bottom: .6rem; }
     .session-fields { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
-    .q-groups { max-height: 58vh; overflow-y: auto; padding-right: .25rem; }
-    .q-group { margin: 0 0 .4rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
-    .q-group summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .75rem; cursor: pointer; list-style: none; font-size: .9rem; font-weight: 700; color: var(--ink); }
-    .q-group summary::-webkit-details-marker { display: none; }
-    .q-group summary::after { content: '+'; color: var(--muted); font-weight: 600; }
-    .q-group[open] summary::after { content: '\2212'; }
-    .q-group summary:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 2px; border-radius: var(--radius-sm); }
-    .q-group .count { margin-left: auto; padding: 0 .45rem; color: var(--muted); background: var(--canvas); border-radius: 999px; font-size: .75rem; font-weight: 600; }
-    .q-items { margin: 0; padding: 0 .4rem .4rem; list-style: none; }
+    .q-groups { max-height: 58vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+    .q-items { margin: 0; padding: .4rem; list-style: none; }
+    .q-items li + li { border-top: 1px solid var(--line); }
     .q-item { display: block; width: 100%; padding: .5rem .55rem; text-align: left; cursor: pointer; color: var(--ink); background: transparent; border: 0; border-radius: 8px; font: inherit; font-size: .875rem; line-height: 1.4; }
     .q-item:hover { background: var(--navy-soft); color: var(--navy); }
     .q-item:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 1px; }
@@ -918,22 +912,7 @@ def ui():
     }
     function autoGrow() { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }
 
-    // The 53 checked questions from scenarios/questions.jsonl, grouped as in the brief.
-    const CATEGORIES = [
-      // label: UI track title; sub: short subtitle (also the tab tooltip)
-      { key: 'A', label: 'Policy & Rule Q&A',
-        sub: 'Deadlines, depreciation rules, and out-of-scope checks' },
-      { key: 'B', label: 'Claims & Payouts',
-        sub: 'Queue counts, approval authority, and rupee calculations' },
-      { key: 'C', label: 'Access, Masking & Refusals',
-        sub: 'RBAC, PII masking, refusals, and prompt-injection defense' },
-      { key: 'D', label: 'Edge Cases & Voice',
-        sub: 'Version routing, English, garage changes, scans, and live voice' },
-      { key: 'E', label: 'Multimodal Ingestion',
-        sub: 'OCR scans, handwriting, audio, formulas, tracked changes, bad files' },
-      { key: 'F', label: 'Multi-Hop & Authority',
-        sub: 'Cross-references, circular chains, non-LaneSure docs, ambiguity' }
-    ];
+    // The 53 checked questions from scenarios/questions.jsonl, shown as one list per role.
     const EX = ['claims_executive', 'ST-003'], MG = ['claims_manager', 'ST-031'];
     const S = (id, title, who, q, conv) => ({ id, title, role: who[0], uid: who[1], q, conv: conv || null });
     const C = (uid) => ['customer', uid];
@@ -993,24 +972,18 @@ def ui():
       S('F8', 'Ambiguous request', C('CU-10625'), 'What is the status of my claim?')
     ];
 
-    let activeCat = 'A', activeScn = null;
+    let activeScn = null;
     const roleScenarios = () => SCENARIOS.filter(s => s.role === $('role').value);
     function renderScenarios() {
       const mine = roleScenarios();
-      const cats = CATEGORIES.filter(c => mine.some(s => s.id[0] === c.key));
-      if (!cats.some(c => c.key === activeCat)) activeCat = cats.length ? cats[0].key : 'A';
-      $('qList').innerHTML = cats.map(c => {
-        const items = mine.filter(s => s.id[0] === c.key);
-        return `<details class="q-group"${c.key === activeCat ? ' open' : ''} data-cat="${c.key}">` +
-          `<summary title="${esc(c.sub)}">${esc(c.label)}<span class="count">${items.length}</span></summary><ul class="q-items">` +
-          items.map(s => `<li><button type="button" class="q-item" data-id="${s.id}" title="${esc(s.title)}"${s.id === activeScn ? ' aria-current="true"' : ''}><span class="qid">${s.id}</span>${esc(s.q)}</button></li>`).join('') +
-          `</ul></details>`;
-      }).join('');
+      $('qList').innerHTML = '<ul class="q-items">' +
+        mine.map(s => `<li><button type="button" class="q-item" data-id="${s.id}" title="${esc(s.title)}"${s.id === activeScn ? ' aria-current="true"' : ''}><span class="qid">${s.id}</span>${esc(s.q)}</button></li>`).join('') +
+        '</ul>';
     }
     function loadScenario(id) {
       const s = SCENARIOS.find(x => x.id === id);
       if (!s || s.role !== $('role').value) return;  // only scenarios for the signed-in role
-      activeScn = id; activeCat = id[0];
+      activeScn = id;
       $('uid').value = s.uid; syncRole();  // a scenario runs as its own record (e.g. the customer who owns the claim)
       if (s.conv) { $('cid').value = s.conv; } else if (!$('cid').value || $('cid').value === 'Pconv1') { $('cid').value = newConvId(); }
       $('q').value = s.q; autoGrow();
@@ -1176,9 +1149,6 @@ def ui():
     $('qList').addEventListener('click', (e) => {
       const b = e.target.closest('[data-id]'); if (b) askScenario(b.dataset.id);
     });
-    $('qList').addEventListener('toggle', (e) => {  // remember which group is open
-      if (e.target.open) activeCat = e.target.dataset.cat;
-    }, true);
     $('newConv').addEventListener('click', () => {
       $('cid').value = newConvId();
       $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>New conversation</h3><p>Follow-up questions in this conversation remember the last claim you asked about.</p></div>';

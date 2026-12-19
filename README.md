@@ -12,9 +12,23 @@ An AI assistant for LaneSure General Insurance, a motor insurer. It answers ques
 | Video walkthrough | `` |
 | Team | See [TEAM.md](TEAM.md) |
 
+## Sign in
+
+The live app opens on a sign-in screen. Choose a role, then sign in with that role's demo account. The details are also shown on the sign-in screen, and **Use** fills them in.
+
+| Role | User ID | Password |
+|---|---|---|
+| Customer | `CU-11738` | `test` |
+| Claims executive | `ST-003` | `test` |
+| Claims manager | `ST-031` | `test` |
+
+The user IDs are real records in the claims database, so questions you type are answered as that customer or staff member. After sign-in, only the scenarios for your role are shown. **Switch role**, or the browser's Back button, returns to the sign-in screen.
+
+The sign-in controls what the page shows. It is not account security: the passwords are public demo values, and the `/ask` API still takes the role in each request, as the hackathon scorer requires.
+
 ## Live solution
 
-These answers were returned by the live URL above. Each scenario can be loaded from the scenario picker on the page, and each answer shows its sources as chips under the reply.
+These answers were returned by the live URL above. To repeat one, sign in with the role in the *Who asks* column, then load the scenario from the picker. Each answer shows its sources as chips under the reply.
 
 ### One scenario per level, including one it declines
 
@@ -163,7 +177,23 @@ API keys are kept only in Vercel's environment variables and in your local `app/
 
 ## Web UI
 
-The page at `/` has a role and user picker, a scenario picker for all 53 scenario questions, a chat thread with clause source chips, clear cards for declined and not-in-the-data answers, and voice input and spoken replies (English).
+The page at `/` has:
+
+- **Sign-in screen**: choose Customer, Claims executive or Claims manager, then sign in with the demo account shown on the screen (see [Sign in](#sign-in)).
+- **Scenario picker for your role**: the 53 scenario questions grouped into six tracks, showing only the tracks and scenarios for the signed-in role. Hovering a track shows its short description, which also appears under the tabs.
+
+  | Track | What it covers |
+  |---|---|
+  | A. Policy & Rule Q&A | Deadlines, depreciation rules, and out-of-scope checks |
+  | B. Claims & Payouts | Queue counts, approval authority, and rupee calculations |
+  | C. Access, Masking & Refusals | RBAC, PII masking, refusals, and prompt-injection defense |
+  | D. Edge Cases & Voice | Version routing, English, garage changes, scans, and live voice |
+  | E. Multimodal Ingestion | OCR scans, handwriting, audio, formulas, tracked changes, bad files |
+  | F. Multi-Hop & Authority | Cross-references, circular chains, non-LaneSure docs, ambiguity |
+
+- **Chat** with clause source chips, clear cards for declined and not-in-the-data answers, and a **New conversation** button. A conversation ID is kept behind the scenes, so follow-up questions remember the last claim; each sign-in starts a fresh conversation.
+- **Voice**: ask in English, click **Stop** when finished, and hear the answer read aloud.
+- **Switch role** to go back to the sign-in screen.
 
 ## Repository layout
 
@@ -177,6 +207,7 @@ app/
   ingest.py       reads every file format, cleans and splits into cited chunks
   db.py           read-only SQLite access and masking
   llm.py          Groq / OpenRouter fallback chain with caching
+  hindi.py        rewrites questions typed in Hindi (Devanagari) into English / Hinglish
   clean/          verified transcripts of scans, images and audio
 api/index.py      Vercel entry point
 data/             original hackathon data (unchanged) and the database dump

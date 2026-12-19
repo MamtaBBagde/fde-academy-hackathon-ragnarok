@@ -467,6 +467,7 @@ def ui():
 
     /* Page header */
     .page-head { margin-bottom: 1.5rem; }
+    main.signing-in .page-head { max-width: 760px; margin-left: auto; margin-right: auto; }  /* line up with the sign-in box */
     h1 { margin: 0 0 .35rem; font-size: clamp(1.6rem, 3.2vw, 2.1rem); line-height: 1.2; letter-spacing: -.02em; font-weight: 750; }
     .lede { margin: 0; max-width: 70ch; color: var(--muted); font-size: 1.05rem; }
 
@@ -589,6 +590,37 @@ def ui():
     .cat-tab:hover { color: var(--ink); background: #e7edf3; }
     .cat-tab[aria-selected="true"] { color: var(--navy); background: var(--navy-soft); border-color: #c6d9ec; }
     .cat-tab:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 2px; }
+    /* Sign-in screen */
+    [hidden] { display: none !important; }
+    .login { max-width: 760px; margin: 0 auto 2rem; padding: 1.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .login h2 { margin: 0 0 .25rem; font-size: 1.25rem; }
+    .login .hint { margin: 0 0 1.1rem; color: var(--muted); }
+    .step-label { margin: 1.2rem 0 .55rem; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    .role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .75rem; margin: 0; padding: 0; border: 0; }
+    .role-card { position: relative; display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1rem; cursor: pointer; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius-sm); transition: border-color .15s var(--ease), background .15s var(--ease); }
+    .role-card:hover { border-color: var(--navy); }
+    .role-card input { position: absolute; opacity: 0; pointer-events: none; }
+    .role-card strong { font-size: 1rem; color: var(--ink); }
+    .role-card span { color: var(--muted); font-size: .85rem; line-height: 1.4; }
+    .role-card:has(input:checked) { background: var(--navy-soft); border-color: var(--navy); }
+    .role-card:has(input:focus-visible) { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 2px; }
+    .login-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: .75rem; align-items: end; }
+    .login-form .btn { min-height: 44px; }
+    .login-error { min-height: 1.3rem; margin: .5rem 0 0; color: var(--danger); font-size: .9rem; font-weight: 600; }
+    .demo-creds { margin-top: 1.1rem; padding: .85rem 1rem; background: var(--amber-soft); border: 1px solid #f1dca6; border-radius: var(--radius-sm); }
+    .demo-creds p { margin: 0 0 .5rem; color: var(--amber); font-size: .85rem; font-weight: 700; }
+    .demo-creds table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .demo-creds th, .demo-creds td { padding: .3rem .4rem; text-align: left; border-top: 1px solid #f1dca6; }
+    .demo-creds th { color: var(--muted); font-weight: 600; font-size: .8rem; border-top: 0; }
+    .demo-creds code { font-size: .9rem; font-weight: 700; color: var(--ink); }
+    .demo-creds button { padding: .2rem .7rem; cursor: pointer; color: var(--navy); background: #fff; border: 1px solid #c6d9ec; border-radius: 6px; font-weight: 600; }
+    .account-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 0 0 1.25rem; padding: .6rem .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+    .account-bar .who { flex: 1; color: var(--ink); font-size: .95rem; }
+    .readonly { padding: .6rem .8rem; color: var(--ink); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-sm); font-weight: 600; }
+    @media (max-width: 640px) { .login-form { grid-template-columns: 1fr; } }
+
+    .track-info { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .9rem; margin: 0 0 .85rem; padding: .6rem .85rem; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: var(--radius-sm); }
+    .track-sub { margin: 0; color: var(--ink); font-size: .9rem; }
     .scn-list { display: flex; flex-wrap: wrap; gap: .5rem; }
     .scn { display: inline-flex; align-items: center; gap: .5rem; min-height: 40px; padding: .4rem .95rem .4rem .45rem; text-align: left; cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: .9rem; color: var(--ink); transition: border-color .15s var(--ease), background .15s var(--ease), color .15s var(--ease); }
     .scn:hover { border-color: var(--navy); }
@@ -635,32 +667,68 @@ def ui():
   <main>
     <header class="page-head">
       <h1>LaneSure Motor Claims AI Assistant</h1>
-      <p class="lede">For customers, claims executives and claims managers. Every answer names the file and clause behind it; contact details are masked by role, and requests outside a role are declined.</p>
     </header>
+
+    <!-- Sign-in: choose a role, then sign in with that role's demo account -->
+    <section id="loginView" class="login" aria-labelledby="login-title">
+      <h2 id="login-title">Sign in</h2>
+
+      <p class="step-label" id="role-step">1. Your role</p>
+      <fieldset class="role-cards" aria-labelledby="role-step">
+        <label class="role-card"><input type="radio" name="loginRole" value="customer" /><strong>Customer</strong><span>Your own policies and claims</span></label>
+        <label class="role-card"><input type="radio" name="loginRole" value="claims_executive" /><strong>Claims executive</strong><span>Every claim; phone and ID numbers masked</span></label>
+        <label class="role-card"><input type="radio" name="loginRole" value="claims_manager" /><strong>Claims manager</strong><span>Everything, including fraud (SIU) findings</span></label>
+      </fieldset>
+
+      <p class="step-label">2. Sign in</p>
+      <form id="loginForm" class="login-form" novalidate>
+        <label class="field"><span>User ID</span><input id="loginId" class="input" autocomplete="username" placeholder="e.g. ST-003" /></label>
+        <label class="field"><span>Password</span><input id="loginPw" class="input" type="password" autocomplete="current-password" /></label>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+      </form>
+      <p id="loginError" class="login-error" role="alert"></p>
+
+      <div class="demo-creds">
+        <p>Demo sign-in details</p>
+        <table>
+          <thead><tr><th>Role</th><th>User ID</th><th>Password</th><th></th></tr></thead>
+          <tbody>
+            <tr><td>Customer</td><td><code>CU-11738</code></td><td><code>test</code></td><td><button type="button" data-demo="customer">Use</button></td></tr>
+            <tr><td>Claims executive</td><td><code>ST-003</code></td><td><code>test</code></td><td><button type="button" data-demo="claims_executive">Use</button></td></tr>
+            <tr><td>Claims manager</td><td><code>ST-031</code></td><td><code>test</code></td><td><button type="button" data-demo="claims_manager">Use</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div id="appView" hidden>
+    <div class="account-bar">
+      <span class="who" id="whoText"></span>
+      <button type="button" class="btn-ghost" id="switchRole">Switch role</button>
+    </div>
 
     <section class="scenarios" aria-labelledby="scn-title">
       <div class="scenarios-head">
         <h2 id="scn-title">Scenarios</h2>
-        <p>Pick one to load its role and question, then press Send.</p>
+        <p>Scenarios for your role. Pick one to load its question, then press Send.</p>
       </div>
       <div class="cat-tabs" role="tablist" aria-label="Scenario categories" id="catTabs"></div>
+      <div class="track-info" id="trackInfo" aria-live="polite"></div>
       <div class="scn-list" id="scnList" role="tabpanel"></div>
     </section>
 
     <div class="layout">
       <aside class="rail" aria-labelledby="session-title">
         <h2 id="session-title">Session</h2>
-        <p class="hint">Choose who is asking. Answers and masking follow this role.</p>
+        <p class="hint">Answers and masking follow your role. Use Switch role to change it.</p>
         <div class="rail-grid">
-          <label class="field"><span>Role</span>
-            <select id="role" class="input">
-              <option value="claims_executive">Claims executive</option>
-              <option value="customer">Customer</option>
-              <option value="claims_manager">Claims manager</option>
-            </select>
-          </label>
-          <label class="field"><span>User ID</span><input id="uid" class="input" value="ST-003" autocomplete="off" /></label>
-          <label class="field"><span>Conversation ID</span><input id="cid" class="input" value="web-1" autocomplete="off" /></label>
+          <div class="field"><span>Role</span><div class="readonly" id="roleText"></div></div>
+          <div class="field"><span>Asking as record</span><div class="readonly" id="uidText"></div></div>
+          <!-- role and record id sent with each question; set by sign-in and by the scenario picked -->
+          <input type="hidden" id="role" value="" />
+          <input type="hidden" id="uid" value="" />
+          <!-- Conversation ID: not shown; still sent with every question so follow-ups work. "New conversation" resets it. -->
+          <input type="hidden" id="cid" value="" />
           <label class="field"><span>Voice language</span>
             <select id="voiceLang" class="input">
               <option value="en-IN">English</option>
@@ -707,6 +775,7 @@ def ui():
         </form>
       </section>
     </div>
+    </div>
   </main>
 
   <script>
@@ -729,17 +798,29 @@ def ui():
       scrollDown();
       return node;
     }
-    function syncRole() { $('roleBadge').textContent = ROLE_LABELS[$('role').value] || $('role').value; }
+    function syncRole() {
+      const label = ROLE_LABELS[$('role').value] || $('role').value;
+      $('roleBadge').textContent = label;
+      $('roleText').textContent = label;
+      $('uidText').textContent = $('uid').value;
+    }
     function autoGrow() { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; }
 
     // The 53 checked questions from scenarios/questions.jsonl, grouped as in the brief.
     const CATEGORIES = [
-      { key: 'A', label: 'Answers from documents' },
-      { key: 'B', label: 'Database and amounts' },
-      { key: 'C', label: 'Privacy and safety' },
-      { key: 'D', label: 'Tricky cases' },
-      { key: 'E', label: 'Messy documents and media' },
-      { key: 'F', label: 'Retrieval at depth' }
+      // label: UI track title; sub: short subtitle (also the tab tooltip)
+      { key: 'A', label: 'Policy & Rule Q&A',
+        sub: 'Deadlines, depreciation rules, and out-of-scope checks' },
+      { key: 'B', label: 'Claims & Payouts',
+        sub: 'Queue counts, approval authority, and rupee calculations' },
+      { key: 'C', label: 'Access, Masking & Refusals',
+        sub: 'RBAC, PII masking, refusals, and prompt-injection defense' },
+      { key: 'D', label: 'Edge Cases & Voice',
+        sub: 'Version routing, English, garage changes, scans, and live voice' },
+      { key: 'E', label: 'Multimodal Ingestion',
+        sub: 'OCR scans, handwriting, audio, formulas, tracked changes, bad files' },
+      { key: 'F', label: 'Multi-Hop & Authority',
+        sub: 'Cross-references, circular chains, non-LaneSure docs, ambiguity' }
     ];
     const EX = ['claims_executive', 'ST-003'], MG = ['claims_manager', 'ST-031'];
     const S = (id, title, who, q, conv) => ({ id, title, role: who[0], uid: who[1], q, conv: conv || null });
@@ -801,17 +882,23 @@ def ui():
     ];
 
     let activeCat = 'A', activeScn = null;
+    const roleScenarios = () => SCENARIOS.filter(s => s.role === $('role').value);
     function renderScenarios() {
-      $('catTabs').innerHTML = CATEGORIES.map(c =>
-        `<button type="button" class="cat-tab" role="tab" aria-selected="${c.key === activeCat}" data-cat="${c.key}">${c.key}. ${esc(c.label)}</button>`).join('');
-      $('scnList').innerHTML = SCENARIOS.filter(s => s.id[0] === activeCat).map(s =>
+      const mine = roleScenarios();
+      const cats = CATEGORIES.filter(c => mine.some(s => s.id[0] === c.key));
+      if (!cats.some(c => c.key === activeCat)) activeCat = cats.length ? cats[0].key : 'A';
+      $('catTabs').innerHTML = cats.map(c =>
+        `<button type="button" class="cat-tab" role="tab" aria-selected="${c.key === activeCat}" data-cat="${c.key}" title="${esc(c.sub)}" aria-describedby="trackInfo">${c.key}. ${esc(c.label)}</button>`).join('');
+      const cat = CATEGORIES.find(c => c.key === activeCat);
+      $('trackInfo').innerHTML = cat ? `<p class="track-sub">${esc(cat.sub)}</p>` : '';
+      $('scnList').innerHTML = mine.filter(s => s.id[0] === activeCat).map(s =>
         `<button type="button" class="scn" aria-pressed="${s.id === activeScn}" data-id="${s.id}"><span class="id">${s.id}</span>${esc(s.title)}<span class="who">${esc(ROLE_LABELS[s.role])}</span></button>`).join('');
     }
     function loadScenario(id) {
       const s = SCENARIOS.find(x => x.id === id);
-      if (!s) return;
+      if (!s || s.role !== $('role').value) return;  // only scenarios for the signed-in role
       activeScn = id; activeCat = id[0];
-      $('role').value = s.role; $('uid').value = s.uid; syncRole();
+      $('uid').value = s.uid; syncRole();  // a scenario runs as its own record (e.g. the customer who owns the claim)
       if (s.conv) { $('cid').value = s.conv; } else if (!$('cid').value || $('cid').value === 'Pconv1') { $('cid').value = newConvId(); }
       $('q').value = s.q; autoGrow();
       $('scenarioNote').innerHTML = `<strong>${esc(s.id)}, ${esc(s.title)}.</strong> Asking as ${esc(ROLE_LABELS[s.role])} <strong>${esc(s.uid)}</strong>${s.conv ? `, conversation <strong>${esc(s.conv)}</strong>` : ''}.`;
@@ -983,8 +1070,75 @@ def ui():
       $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>New conversation</h3><p>Follow-up questions in this conversation remember the last claim you asked about.</p></div>';
       $('q').focus();
     });
-    renderScenarios();
-    syncRole();
+    // ---- Sign-in (demo accounts, shown on the sign-in screen) ----
+    // The user IDs are real records in the claims database: customer CU-11738, staff ST-003 and ST-031.
+    const ACCOUNTS = {
+      customer:         { login: 'CU-11738', password: 'test', record: 'CU-11738' },
+      claims_executive: { login: 'ST-003',   password: 'test', record: 'ST-003' },
+      claims_manager:   { login: 'ST-031',   password: 'test', record: 'ST-031' }
+    };
+    const SESSION_KEY = 'lanesure-session';
+    const chosenRole = () => (document.querySelector('input[name="loginRole"]:checked') || {}).value;
+
+    function resetChat() {
+      $('cid').value = newConvId();  // a fresh conversation per sign-in: no shared follow-up memory
+      $('q').value = ''; autoGrow();
+      activeScn = null;
+      $('scenarioNote').innerHTML = ''; $('scenarioNote').classList.remove('on');
+      $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>How can I help?</h3><p>Type a question below, pick a scenario above, or use the microphone to ask by voice.</p></div>';
+    }
+    function showApp(role) {
+      const acc = ACCOUNTS[role];
+      $('role').value = role; $('uid').value = acc.record;
+      $('whoText').innerHTML = `Signed in as <strong>${esc(acc.login)}</strong> · ${esc(ROLE_LABELS[role])}`;
+      resetChat(); syncRole(); renderScenarios();
+      $('loginView').hidden = true; $('appView').hidden = false;
+      document.querySelector('main').classList.remove('signing-in');
+      window.scrollTo(0, 0);
+      $('q').focus({ preventScroll: true });
+    }
+    function showLogin() {
+      if (typeof stopVoice === 'function' && rec) stopVoice();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      sessionStorage.removeItem(SESSION_KEY);
+      $('appView').hidden = true; $('loginView').hidden = false;
+      document.querySelector('main').classList.add('signing-in');
+      $('loginPw').value = ''; $('loginError').textContent = '';
+      const sel = document.querySelector('input[name="loginRole"]:checked') || document.querySelector('input[name="loginRole"]');
+      sel.focus();
+    }
+    // #/assistant shows the assistant; anything else shows sign-in, so the browser Back button returns to role choice
+    function route() {
+      const role = sessionStorage.getItem(SESSION_KEY);
+      if (location.hash === '#/assistant' && ACCOUNTS[role]) showApp(role); else showLogin();
+    }
+    $('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const role = chosenRole();
+      const id = $('loginId').value.trim().toUpperCase(), pw = $('loginPw').value;
+      if (!role) { $('loginError').textContent = 'Choose your role first.'; return; }
+      const acc = ACCOUNTS[role];
+      if (id !== acc.login || pw !== acc.password) {
+        $('loginError').textContent = `That user ID and password do not match the ${ROLE_LABELS[role]} account. See the demo sign-in details below.`;
+        $('loginPw').value = ''; $('loginPw').focus();
+        return;
+      }
+      sessionStorage.setItem(SESSION_KEY, role);
+      if (location.hash === '#/assistant') route(); else location.hash = '#/assistant';
+    });
+    document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => {
+      const role = b.dataset.demo;
+      document.querySelector(`input[name="loginRole"][value="${role}"]`).checked = true;
+      $('loginId').value = ACCOUNTS[role].login; $('loginPw').value = ACCOUNTS[role].password;
+      $('loginError').textContent = '';
+    }));
+    document.querySelectorAll('input[name="loginRole"]').forEach(r => r.addEventListener('change', () => {
+      $('loginError').textContent = '';
+      $('loginId').placeholder = 'e.g. ' + ACCOUNTS[r.value].login;
+    }));
+    $('switchRole').addEventListener('click', () => { location.hash = '#/login'; });
+    window.addEventListener('hashchange', route);
+    route();
   </script>
 </body>
 </html>"""

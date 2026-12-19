@@ -893,7 +893,7 @@ def skill_towing(q, user, ctx):
                     srcs.insert(0, e["cite"])
                     note = f" Endorsement {e['no']} (approved, effective {e['effective']:%d %B %Y}) sets this."
     where = ("within a Metro City" if metro else
-             f"outside a Metro City ({'near ' if near else ''}{city} is not a Metro City under Manual 1.14)")
+             f"outside a Metro City ({'the loss was near ' + city + ', which' if near else city} is not a Metro City under Manual 1.14)")
     return _resp(f"Up to {_inr(limit)} per claim for towing {where}.{note} Proposed endorsements have no effect (Annexure C).",
                  limit, srcs + [f"{MANUAL}, section 1.14"])
 

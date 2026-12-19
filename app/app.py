@@ -414,6 +414,81 @@ def health():
     return {"status": "ok", "chunks": len(CHUNKS), "scenario_date": SCENARIO_DATE.isoformat()}
 
 
+# ---- Source viewer: show the cited document with the deciding section highlighted ----
+# The text shown is the cleaned text the assistant reads (scans and recordings as their transcripts).
+# The same role rules as answers apply. Original files are never served: one raw export holds a password.
+_SRC_EXT = r"\.(?:pdf|docx|xlsx|csv|md|txt|wav|jpe?g|png|eml)"
+_CUSTOMER_DOC_TYPES = {  # documents with no other person's data
+    "policy_wording", "addon_wording", "faq", "brochure", "grievance_policy", "circular", "manual", "sop",
+    "guidelines", "rate_table", "memo", "other_insurer",
+}
+
+
+def _parse_source_ref(ref: str) -> tuple[str | None, str]:
+    ref = re.sub(r"\s*\([^)]*\)\s*$", "", ref or "")  # drop notes like "(simplified, and wrong on this point)"
+    m = re.match(rf"^\s*(.+?{_SRC_EXT})\s*(?:,\s*(.*))?$", ref, re.IGNORECASE)
+    if not m:
+        return None, ""
+    loc = re.sub(r"\s*\([^)]*\)\s*$", "", (m.group(2) or "").strip())  # drop notes like "(simplified, ...)"
+    return m.group(1).strip(), loc
+
+
+def _find_section(chunks: list[Chunk], loc: str) -> tuple[int | None, str | None]:
+    """Index of the chunk the citation points to, and (inside it) the line that starts the cited part."""
+    if not loc:
+        return None, None
+    low = loc.lower()
+    for i, c in enumerate(chunks):  # 1. same locator
+        if (c.locator or "").lower() == low:
+            return i, None
+    for i, c in enumerate(chunks):  # 2. locator that begins with the cited one ("Annexure C, endorsement E-07")
+        cl = (c.locator or "").lower()
+        if cl and (cl.startswith(low + ",") or low.startswith(cl + ",")):
+            return i, None
+    tok = re.split(r"[\s,]+", loc.strip())[-1]  # 3. the label inside the text: "R2", "C8", "E-07", "2"
+    if not tok:
+        return None, None
+    line_pat = re.compile(rf"^\s*(?:\w+\s+)?{re.escape(tok)}(?:[.):]|\s|$)", re.IGNORECASE | re.MULTILINE)
+    for i, c in enumerate(chunks):
+        m = line_pat.search(c.text)
+        if m:
+            line = c.text[m.start():].lstrip().split("\n", 1)[0]
+            return i, line
+    any_pat = re.compile(rf"\b{re.escape(tok)}\b", re.IGNORECASE)
+    for i, c in enumerate(chunks):
+        if any_pat.search(c.text):
+            return i, None
+    return None, None
+
+
+@app.get("/source")
+def source(ref: str, role: str = "customer"):
+    if RETRIEVER is None:
+        _init_index()
+    file, loc = _parse_source_ref(ref)
+    if not file:
+        return {"ok": False, "message": "This source is not a document that can be opened."}
+    chunks = [c for c in CHUNKS if c.source_file.lower() == file.lower()]
+    if not chunks:
+        return {"ok": False, "message": f"{file} is not in LaneSure's document set."}
+    if any(c.restricted_role and c.restricted_role != role for c in chunks):
+        return {"ok": False, "message": "This document is restricted to Claims Managers."}
+    if role == "customer" and chunks[0].doc_type not in _CUSTOMER_DOC_TYPES:
+        return {"ok": False, "message": "This document holds other people's details, so it is not shown to customers."}
+    idx, focus = _find_section(chunks, loc)
+    sections = []
+    for i, c in enumerate(chunks):
+        text = mask_pii_text(c.text, role)
+        sections.append({
+            "locator": c.locator,
+            "text": text,
+            "status": c.status if c.status not in ("active", None) else "",
+            "highlight": i == idx,
+            "focus": mask_pii_text(focus, role) if (i == idx and focus) else None,
+        })
+    return {"ok": True, "file": chunks[0].source_file, "cited": loc, "found": idx is not None, "sections": sections}
+
+
 @app.get("/", response_class=HTMLResponse)
 def ui():
     return r"""<!doctype html>
@@ -478,6 +553,23 @@ def ui():
     .rail { padding: .25rem 0 .25rem 1.25rem; border-left: 4px solid var(--teal); }
     .rail h2 { margin: 0 0 .25rem; font-size: 1.15rem; font-weight: 700; }
     .rail .hint { margin: 0 0 1.1rem; color: var(--muted); font-size: .95rem; }
+    .q-menu .hint { margin-bottom: .6rem; }
+    .session-title { margin-top: 1.5rem !important; }
+    .q-groups { max-height: 58vh; overflow-y: auto; padding-right: .25rem; }
+    .q-group { margin: 0 0 .4rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+    .q-group summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .75rem; cursor: pointer; list-style: none; font-size: .9rem; font-weight: 700; color: var(--ink); }
+    .q-group summary::-webkit-details-marker { display: none; }
+    .q-group summary::after { content: '+'; color: var(--muted); font-weight: 600; }
+    .q-group[open] summary::after { content: '\2212'; }
+    .q-group summary:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 2px; border-radius: var(--radius-sm); }
+    .q-group .count { margin-left: auto; padding: 0 .45rem; color: var(--muted); background: var(--canvas); border-radius: 999px; font-size: .75rem; font-weight: 600; }
+    .q-items { margin: 0; padding: 0 .4rem .4rem; list-style: none; }
+    .q-item { display: block; width: 100%; padding: .5rem .55rem; text-align: left; cursor: pointer; color: var(--ink); background: transparent; border: 0; border-radius: 8px; font: inherit; font-size: .875rem; line-height: 1.4; }
+    .q-item:hover { background: var(--navy-soft); color: var(--navy); }
+    .q-item:focus-visible { outline: 3px solid rgba(11, 79, 138, .3); outline-offset: 1px; }
+    .q-item[aria-current="true"] { background: var(--navy); color: #fff; }
+    .q-item .qid { display: inline-block; min-width: 2.2rem; margin-right: .35rem; color: var(--muted); font-size: .72rem; font-weight: 700; }
+    .q-item[aria-current="true"] .qid { color: #cfe0f1; }
     .field { display: grid; gap: .35rem; margin-bottom: .9rem; }
     .field > span { color: var(--ink-2); font-size: .85rem; font-weight: 600; }
     .input {
@@ -544,6 +636,27 @@ def ui():
     .sources { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; padding: 0; list-style: none; }
     .source { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .8rem; color: #0b4a45; background: var(--teal-soft); border: 1px solid var(--teal); border-radius: 8px; font-size: .9rem; overflow-wrap: anywhere; }
     .source svg { flex: none; width: 15px; height: 15px; color: var(--teal-dark); }
+    .source-btn { font: inherit; font-size: .9rem; text-align: left; cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease); }
+    .source-btn:hover { background: #c9ebe6; border-color: var(--teal-dark); }
+    .source-btn:focus-visible { outline: 3px solid rgba(14, 138, 128, .35); outline-offset: 2px; }
+
+    /* Document viewer */
+    .viewer { width: min(920px, 94vw); max-height: 88vh; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 24px 64px rgba(18, 38, 58, .25); color: var(--ink); }
+    .viewer::backdrop { background: rgba(18, 38, 58, .45); }
+    .viewer-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .viewer-title { flex: 1; min-width: 0; }
+    .viewer-head h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+    .viewer-head p { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; font-weight: 400; }
+    .viewer-body { padding: 1rem 1.25rem 1.5rem; overflow-y: auto; max-height: calc(88vh - 80px); }
+    .doc-sec { margin: 0 0 .75rem; padding: .7rem .9rem; border: 1px solid transparent; border-radius: var(--radius-sm); }
+    .doc-sec h3 { margin: 0 0 .35rem; color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .doc-sec h3 .st { margin-left: .4rem; padding: .05rem .4rem; color: var(--amber); background: var(--amber-soft); border-radius: 4px; text-transform: none; letter-spacing: 0; }
+    .doc-sec pre { margin: 0; font: inherit; font-size: .92rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .doc-sec.hl { background: #fff6cc; border-color: #f2cf4a; }
+    .doc-sec:focus { outline: none; }
+    .doc-sec.hl h3 { color: #7a5b00; }
+    .doc-sec mark { background: #ffe066; color: inherit; border-radius: 3px; padding: 0 .1rem; }
+    .viewer-msg { margin: 0; padding: 1rem 0; color: var(--muted); }
     .sources-label { margin: .9rem 0 0; color: var(--muted); font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 
     .typing { display: inline-flex; gap: 5px; padding: .35rem 0; }
@@ -707,19 +820,14 @@ def ui():
       <button type="button" class="btn-ghost" id="switchRole">Switch role</button>
     </div>
 
-    <section class="scenarios" aria-labelledby="scn-title">
-      <div class="scenarios-head">
-        <h2 id="scn-title">Scenarios</h2>
-        <p>Scenarios for your role. Pick one to load its question, then press Send.</p>
-      </div>
-      <div class="cat-tabs" role="tablist" aria-label="Scenario categories" id="catTabs"></div>
-      <div class="track-info" id="trackInfo" aria-live="polite"></div>
-      <div class="scn-list" id="scnList" role="tabpanel"></div>
-    </section>
-
     <div class="layout">
-      <aside class="rail" aria-labelledby="session-title">
-        <h2 id="session-title">Session</h2>
+      <aside class="rail" aria-label="Sample questions and session">
+        <nav class="q-menu" aria-labelledby="qmenu-title">
+          <h2 id="qmenu-title">Sample questions</h2>
+          <p class="hint">Click a question to ask it.</p>
+          <div class="q-groups" id="qList"></div>
+        </nav>
+        <h2 id="session-title" class="session-title">Session</h2>
         <p class="hint">Answers and masking follow your role. Use Switch role to change it.</p>
         <div class="rail-grid">
           <div class="field"><span>Role</span><div class="readonly" id="roleText"></div></div>
@@ -752,7 +860,7 @@ def ui():
           <div id="empty" class="empty">
             <div class="logo" aria-hidden="true"></div>
             <h3>How can I help?</h3>
-            <p>Type a question below, pick a scenario above, or use the microphone to ask by voice.</p>
+            <p>Type a question below, click a sample question on the left, or use the microphone to ask by voice.</p>
           </div>
         </div>
 
@@ -776,6 +884,14 @@ def ui():
       </section>
     </div>
     </div>
+
+    <dialog id="docViewer" class="viewer" aria-labelledby="viewerTitle">
+      <div class="viewer-head">
+        <div class="viewer-title"><h2 id="viewerTitle">Document</h2><p id="viewerSub"></p></div>
+        <button type="button" class="btn-ghost" id="viewerClose">Close</button>
+      </div>
+      <div class="viewer-body" id="viewerBody"></div>
+    </dialog>
   </main>
 
   <script>
@@ -887,12 +1003,13 @@ def ui():
       const mine = roleScenarios();
       const cats = CATEGORIES.filter(c => mine.some(s => s.id[0] === c.key));
       if (!cats.some(c => c.key === activeCat)) activeCat = cats.length ? cats[0].key : 'A';
-      $('catTabs').innerHTML = cats.map(c =>
-        `<button type="button" class="cat-tab" role="tab" aria-selected="${c.key === activeCat}" data-cat="${c.key}" title="${esc(c.sub)}" aria-describedby="trackInfo">${c.key}. ${esc(c.label)}</button>`).join('');
-      const cat = CATEGORIES.find(c => c.key === activeCat);
-      $('trackInfo').innerHTML = cat ? `<p class="track-sub">${esc(cat.sub)}</p>` : '';
-      $('scnList').innerHTML = mine.filter(s => s.id[0] === activeCat).map(s =>
-        `<button type="button" class="scn" aria-pressed="${s.id === activeScn}" data-id="${s.id}"><span class="id">${s.id}</span>${esc(s.title)}<span class="who">${esc(ROLE_LABELS[s.role])}</span></button>`).join('');
+      $('qList').innerHTML = cats.map(c => {
+        const items = mine.filter(s => s.id[0] === c.key);
+        return `<details class="q-group"${c.key === activeCat ? ' open' : ''} data-cat="${c.key}">` +
+          `<summary title="${esc(c.sub)}">${esc(c.label)}<span class="count">${items.length}</span></summary><ul class="q-items">` +
+          items.map(s => `<li><button type="button" class="q-item" data-id="${s.id}" title="${esc(s.title)}"${s.id === activeScn ? ' aria-current="true"' : ''}><span class="qid">${s.id}</span>${esc(s.q)}</button></li>`).join('') +
+          `</ul></details>`;
+      }).join('');
     }
     function loadScenario(id) {
       const s = SCENARIOS.find(x => x.id === id);
@@ -904,7 +1021,11 @@ def ui():
       $('scenarioNote').innerHTML = `<strong>${esc(s.id)}, ${esc(s.title)}.</strong> Asking as ${esc(ROLE_LABELS[s.role])} <strong>${esc(s.uid)}</strong>${s.conv ? `, conversation <strong>${esc(s.conv)}</strong>` : ''}.`;
       $('scenarioNote').classList.add('on');
       renderScenarios();
-      $('q').focus();
+    }
+    function askScenario(id) {
+      if ($('sendBtn').disabled) return;  // an answer is still on its way
+      loadScenario(id);
+      if ($('q').value.trim()) sendAsk();
     }
     function newConvId() { return 'web-' + Math.random().toString(36).slice(2, 8); }
 
@@ -913,18 +1034,22 @@ def ui():
       if (typeof v === 'number' && /₹|\brs\b|pay|owe|amount/i.test(d.answer || '')) return '₹' + v.toLocaleString('en-IN');
       return typeof v === 'string' ? v : JSON.stringify(v);
     }
+    // Sources: documents open in the viewer; database references are not documents, and customers do not see them.
+    const DOC_RE = /\.(pdf|docx|xlsx|csv|md|txt|wav|jpe?g|png|eml)\b/i;
+    const isDbSource = (s) => /^database\b/i.test(String(s));
+    const visibleSources = (list) => (list || []).filter(s => !(isDbSource(s) && $('role').value === 'customer'));
     function renderSource(s) {
       const str = String(s);
-      const icon = /^database:/i.test(str) ? ICON_DB : ICON_DOC;
+      if (isDbSource(str)) return `<li class="source">${ICON_DB}<span>${esc(str)}</span></li>`;
       const i = str.indexOf(', ');
-      if (i > 0 && !/^database:/i.test(str)) {
-        return `<li class="source">${icon}<span>${esc(str.slice(0, i))}</span><span class="loc">${esc(str.slice(i + 2))}</span></li>`;
-      }
-      return `<li class="source">${icon}<span>${esc(str)}</span></li>`;
+      const label = i > 0 ? `<span>${esc(str.slice(0, i))}</span><span class="loc">${esc(str.slice(i + 2))}</span>` : `<span>${esc(str)}</span>`;
+      if (!DOC_RE.test(str)) return `<li class="source">${ICON_DOC}${label}</li>`;
+      return `<li><button type="button" class="source source-btn" data-ref="${esc(str)}" title="Open this document at the cited section">${ICON_DOC}${label}</button></li>`;
     }
 
     function renderAnswer(d, spoken) {
       const notFound = !d.refused && String(d.value).toLowerCase() === 'not_found';
+      d = Object.assign({}, d, { sources: visibleSources(d.sources) });
       const sources = (d.sources || []).map(renderSource).join('');
       const hasValue = d.value !== null && d.value !== undefined && d.value !== '' && !notFound;
       const isAmount = hasValue && typeof d.value === 'number' && /₹|\brs\b|pay|owe|amount/i.test(d.answer || '');
@@ -1052,24 +1177,62 @@ def ui():
     $('micBtn').addEventListener('click', () => (rec ? stopVoice() : startVoice()));
     $('stopBtn').addEventListener('click', stopVoice);
     $('role').addEventListener('change', syncRole);
-    $('catTabs').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-cat]'); if (!b) return;
-      activeCat = b.dataset.cat; renderScenarios();
+    $('qList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-id]'); if (b) askScenario(b.dataset.id);
     });
-    $('catTabs').addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const i = CATEGORIES.findIndex(c => c.key === activeCat);
-      activeCat = CATEGORIES[(i + (e.key === 'ArrowRight' ? 1 : CATEGORIES.length - 1)) % CATEGORIES.length].key;
-      renderScenarios(); $('catTabs').querySelector('[aria-selected="true"]').focus();
-    });
-    $('scnList').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-id]'); if (b) loadScenario(b.dataset.id);
-    });
+    $('qList').addEventListener('toggle', (e) => {  // remember which group is open
+      if (e.target.open) activeCat = e.target.dataset.cat;
+    }, true);
     $('newConv').addEventListener('click', () => {
       $('cid').value = newConvId();
       $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>New conversation</h3><p>Follow-up questions in this conversation remember the last claim you asked about.</p></div>';
       $('q').focus();
     });
+    // ---- Document viewer: open a cited source with the deciding section highlighted ----
+    let viewerOpener = null;
+    async function openSource(ref, opener) {
+      viewerOpener = opener || null;
+      const dlg = $('docViewer');
+      $('viewerTitle').textContent = ref.split(', ')[0];
+      $('viewerSub').textContent = 'Loading…';
+      $('viewerBody').innerHTML = '';
+      if (!dlg.open) dlg.showModal();
+      try {
+        const r = await fetch('/source?' + new URLSearchParams({ ref: ref, role: $('role').value }));
+        const d = await r.json();
+        if (!d.ok) {
+          $('viewerSub').textContent = '';
+          $('viewerBody').innerHTML = `<p class="viewer-msg">${esc(d.message)}</p>`;
+          return;
+        }
+        $('viewerTitle').textContent = d.file;
+        $('viewerSub').textContent = d.cited
+          ? (d.found ? `Cited: ${d.cited} (highlighted)` : `Cited: ${d.cited}. That section could not be located, so the whole document is shown.`)
+          : 'The whole document is cited.';
+        $('viewerBody').innerHTML = d.sections.map(s => {
+          let body = esc(s.text);
+          if (s.highlight && s.focus) {  // inside a long section, mark the cited paragraph or rule too
+            const f = esc(s.focus);
+            const at = body.indexOf(f);
+            if (at >= 0) body = body.slice(0, at) + '<mark>' + f + '</mark>' + body.slice(at + f.length);
+          }
+          return `<section class="doc-sec${s.highlight ? ' hl' : ''}"${s.highlight ? ' id="docHit" tabindex="-1"' : ''}>` +
+            `<h3>${esc(s.locator || '')}${s.status ? `<span class="st">${esc(s.status)}</span>` : ''}${s.highlight ? ' · cited' : ''}</h3><pre>${body}</pre></section>`;
+        }).join('');
+        const hit = $('docHit');
+        if (hit) { hit.scrollIntoView({ block: 'center' }); hit.focus({ preventScroll: true }); }
+      } catch (err) {
+        $('viewerSub').textContent = '';
+        $('viewerBody').innerHTML = '<p class="viewer-msg">The document could not be loaded. Check your connection and try again.</p>';
+      }
+    }
+    $('thread').addEventListener('click', (e) => {
+      const b = e.target.closest('.source-btn'); if (b) openSource(b.dataset.ref, b);
+    });
+    $('viewerClose').addEventListener('click', () => $('docViewer').close());
+    $('docViewer').addEventListener('click', (e) => { if (e.target === $('docViewer')) $('docViewer').close(); });  // click outside
+    $('docViewer').addEventListener('close', () => { if (viewerOpener) viewerOpener.focus(); });
+
     // ---- Sign-in (demo accounts, shown on the sign-in screen) ----
     // The user IDs are real records in the claims database: customer CU-11738, staff ST-003 and ST-031.
     const ACCOUNTS = {
@@ -1085,7 +1248,7 @@ def ui():
       $('q').value = ''; autoGrow();
       activeScn = null;
       $('scenarioNote').innerHTML = ''; $('scenarioNote').classList.remove('on');
-      $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>How can I help?</h3><p>Type a question below, pick a scenario above, or use the microphone to ask by voice.</p></div>';
+      $('thread').innerHTML = '<div id="empty" class="empty"><div class="logo" aria-hidden="true"></div><h3>How can I help?</h3><p>Type a question below, click a sample question on the left, or use the microphone to ask by voice.</p></div>';
     }
     function showApp(role) {
       const acc = ACCOUNTS[role];
@@ -1100,6 +1263,7 @@ def ui():
     function showLogin() {
       if (typeof stopVoice === 'function' && rec) stopVoice();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if ($('docViewer').open) $('docViewer').close();
       sessionStorage.removeItem(SESSION_KEY);
       $('appView').hidden = true; $('loginView').hidden = false;
       document.querySelector('main').classList.add('signing-in');

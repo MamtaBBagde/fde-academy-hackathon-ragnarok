@@ -32,7 +32,7 @@ These answers were returned by the live URL above. Each scenario can be loaded f
 
 ### Voice (D9)
 
-On the live page, click the **microphone** button and ask any question out loud. Choose *English (India), also Hinglish* or *Hindi* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
+On the live page, click the **microphone** button and ask any question out loud. Choose *English* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
 
 ### Recall at 5
 
@@ -163,7 +163,7 @@ API keys are kept only in Vercel's environment variables and in your local `app/
 
 ## Web UI
 
-The page at `/` has a role and user picker, a scenario picker for all 53 scenario questions, a chat thread with clause source chips, clear cards for declined and not-in-the-data answers, and voice input and spoken replies (English and Hindi).
+The page at `/` has a role and user picker, a scenario picker for all 53 scenario questions, a chat thread with clause source chips, clear cards for declined and not-in-the-data answers, and voice input and spoken replies (English).
 
 ## Repository layout
 

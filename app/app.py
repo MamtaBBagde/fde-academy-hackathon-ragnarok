@@ -37,6 +37,7 @@ from safety import (
     sanitize_untrusted_text,
 )
 from skills import Knowledge, answer_with_skills, build_knowledge
+from hindi import has_devanagari, to_query as hindi_to_query
 
 CHUNKS: list[Chunk] = []
 RETRIEVER: HybridRetriever | None = None
@@ -234,6 +235,10 @@ def ask(req: Ask):
     if RETRIEVER is None:
         _init_index()
 
+    # 0. Hindi (Devanagari) questions, e.g. from Hindi voice input, are rewritten into English / Hinglish first
+    if has_devanagari(req.question):
+        req.question = hindi_to_query(req.question)
+
     # 1. Preflight RBAC & Safety refusals
     refusal = preflight_refusal(req.question, req.user.id, req.user.role, AUTH_LETTERS)
     if refusal:
@@ -416,7 +421,7 @@ def ui():
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>LaneSure Claims Desk AI</title>
+  <title>LaneSure Motor Claims AI Assistant</title>
   <style>
     :root {
       color-scheme: light;
@@ -629,7 +634,7 @@ def ui():
 <body>
   <main>
     <header class="page-head">
-      <h1>LaneSure claims desk assistant</h1>
+      <h1>LaneSure Motor Claims AI Assistant</h1>
       <p class="lede">For customers, claims executives and claims managers. Every answer names the file and clause behind it; contact details are masked by role, and requests outside a role are declined.</p>
     </header>
 
@@ -658,8 +663,7 @@ def ui():
           <label class="field"><span>Conversation ID</span><input id="cid" class="input" value="web-1" autocomplete="off" /></label>
           <label class="field"><span>Voice language</span>
             <select id="voiceLang" class="input">
-              <option value="en-IN">English (India), also Hinglish</option>
-              <option value="hi-IN">Hindi</option>
+              <option value="en-IN">English</option>
             </select>
           </label>
           <label class="switch"><input type="checkbox" id="speak" checked /><span class="track" aria-hidden="true"></span>Speak answer aloud</label>
@@ -687,7 +691,7 @@ def ui():
         <div id="listening" class="listening" aria-live="assertive">
           <button type="button" class="stop-btn" id="stopBtn">Stop</button>
           <div class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-          <p>Listening&hellip; speak your question</p>
+          <p>Listening&hellip; speak your full question, then click Stop to get the answer</p>
         </div>
 
         <form id="composer" class="composer">
@@ -876,7 +880,9 @@ def ui():
         pending.outerHTML = renderAnswer(d, speak);
         if (speak) {
           window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(new SpeechSynthesisUtterance(d.answer));
+          const u = new SpeechSynthesisUtterance(d.answer);
+          u.lang = 'en-IN';  // answers are in English, also when the question was asked in Hindi
+          window.speechSynthesis.speak(u);
         }
       } catch (err) {
         pending.outerHTML = `<div class="msg msg-bot error"><p class="answer">Something went wrong reaching the assistant. Check your connection and try again.</p></div>`;
@@ -893,21 +899,63 @@ def ui():
       $('micBtn').setAttribute('aria-label', on ? 'Stop listening' : 'Ask by voice');
       if (on) $('stopBtn').focus();
     }
+    // Voice: keep listening through pauses, show the words as they are heard, and send only when the user clicks Stop.
+    let heard = '';          // finished phrases from earlier recognition sessions
+    let userStopped = false; // true once Stop is clicked
+    let holdSend = false;    // true when listening ended on an error: leave the words for the user to send
     function startVoice() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { alert('Web Speech API not supported in this browser.'); return; }
-      rec = new SR();
-      rec.lang = $('voiceLang').value || 'en-IN';
-      rec.onresult = (e) => {
-        $('q').value = e.results[0][0].transcript;
-        sendAsk();
-      };
-      rec.onend = () => { setListening(false); rec = null; };
-      rec.onerror = () => { setListening(false); };
+      if (!SR) { alert('Voice input needs Chrome or Edge.'); return; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      heard = $('q').value.trim();
+      userStopped = false;
+      holdSend = false;
       setListening(true);
-      rec.start();
+      listen(SR);
     }
-    function stopVoice() { if (rec) rec.stop(); setListening(false); }
+    function listen(SR) {
+      const r = new SR();
+      r.lang = $('voiceLang').value || 'en-IN';
+      r.continuous = true;
+      r.interimResults = true;
+      let finalText = '', interim = '';
+      r.onresult = (e) => {
+        interim = '';
+        finalText = '';
+        for (let i = 0; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalText += t; else interim += t;
+        }
+        $('q').value = [heard, finalText, interim].map(s => s.trim()).filter(Boolean).join(' ');
+        autoGrow();
+      };
+      r.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') {
+          userStopped = true;
+          alert('Microphone is not available. Allow microphone access for this site and try again.');
+        } else if (e.error === 'network') {
+          userStopped = true;
+          holdSend = true;
+          alert('Voice recognition lost its connection. Your words so far are in the box; press Send or try again.');
+        }
+      };
+      r.onend = () => {
+        // words still being recognised when Stop was clicked are kept too
+        heard = [heard, finalText, userStopped ? interim : ''].map(s => s.trim()).filter(Boolean).join(' ');
+        if (!userStopped) { listen(SR); return; }  // the browser ended on a pause: keep listening
+        rec = null;
+        setListening(false);
+        $('q').value = heard;
+        autoGrow();
+        if (heard && !holdSend) sendAsk();
+      };
+      rec = r;
+      r.start();
+    }
+    function stopVoice() {
+      userStopped = true;
+      if (rec) rec.stop(); else setListening(false);
+    }
 
     $('composer').addEventListener('submit', (e) => { e.preventDefault(); sendAsk(); });
     $('q').addEventListener('keydown', (e) => {

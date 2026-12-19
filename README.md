@@ -32,7 +32,7 @@ These answers were returned by the live URL above. Each scenario can be loaded f
 
 ### Voice (D9)
 
-On the live page, click the **microphone** button and ask any question out loud. Choose *English* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
+On the live page, click the **microphone** button and ask your full question out loud, then click **Stop** to get the answer; pauses while speaking are fine. Choose *English* under the voice language setting; speech recognition runs in the browser (Chrome or Edge). With **Speak answer aloud** switched on (the default), the assistant reads the answer aloud. The source chips stay on screen under the reply, and the answer is tagged *Replied by voice*.
 
 ### Recall at 5
 

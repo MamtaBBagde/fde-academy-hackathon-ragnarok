@@ -191,6 +191,8 @@ tests/            regression tests
 - **Ingestion**: `pypdf`, `pypdfium2`, `rapidocr-onnxruntime`, `pytesseract`, `python-docx`, `openpyxl`, `cryptography`, `Pillow`
 - **Search and AI model**: `rank-bm25`, `scikit-learn`, `openai` SDK (Groq and OpenRouter fallback chain)
 - **Hosting**: Vercel
+- **Skill for UI design**: ui-ux-pro-max
+- **Model**: Gemini Hydrogen and Claude Opus
 
 ---
 
